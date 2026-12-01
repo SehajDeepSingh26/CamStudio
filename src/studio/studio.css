@@ -1,0 +1,29 @@
+/* Preview studio: dark stage so the video is the focus; controls live in the embedded popup panel. */
+:root { --stage: #101216; --card: #191c22; --line: #2b2f38; --ink: #e9ebf0; --muted: #8b92a0; --select: #5b7cff; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: flex; background: var(--stage); color: var(--ink); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+.stage { flex: 1; min-width: 0; padding: 16px; overflow: auto; }
+#controls { width: 372px; border: 0; border-left: 1px solid var(--line); background: #f1f2f4; flex: none; }
+.tile { margin-bottom: 14px; }
+h2 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+.frame { position: relative; background: #000; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+video { display: block; width: 100%; max-height: 52vh; object-fit: contain; background: #000; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+button:hover { border-color: var(--select); }
+button:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+button.on { background: var(--select); border-color: var(--select); color: #fff; }
+#status { color: var(--muted); margin: 12px 0 4px; }
+.hint { color: var(--muted); font-size: 11.5px; margin: 0; }
+.float { display: none; position: absolute; top: 8px; right: 8px; padding: 5px 9px; font-size: 11.5px; background: #000a; }
+[hidden] { display: none !important; }
+
+/* Mini self-view window: just the video, with a "Float on top" button on hover. */
+body.mini { background: #000; }
+body.mini .stage { padding: 0; overflow: hidden; }
+body.mini h2, body.mini .bar, body.mini #status, body.mini .hint, body.mini #controls, body.mini #screenTile { display: none !important; }
+body.mini .tile { margin: 0; }
+body.mini .frame { border: 0; border-radius: 0; height: 100vh; }
+body.mini video { width: 100vw; height: 100vh; max-height: none; object-fit: cover; }
+body.mini .frame:hover .float, body.mini .float:focus-visible { display: block; }

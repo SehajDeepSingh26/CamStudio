@@ -1,0 +1,79 @@
+{
+  "manifest_version": 3,
+  "name": "CamStudio",
+  "version": "0.1.0",
+  "description": "Mirror, virtual background, blur, corner layout, freeze and panic privacy for any site that uses your camera.",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CamStudio"
+  },
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "inject.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "ISOLATED"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "wasm/*",
+        "models/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "commands": {
+    "toggle-privacy": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Panic privacy: hide your camera instantly (press again to restore)"
+    },
+    "toggle-freeze": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Freeze / unfreeze your camera"
+    },
+    "toggle-screen-freeze": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Freeze / unfreeze your shared screen"
+    },
+    "snapshot": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Save a snapshot of your processed camera feed"
+    }
+  }
+}

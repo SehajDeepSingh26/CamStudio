@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>CamStudio Preview</title>
+  <link rel="stylesheet" href="studio.css" />
+</head>
+<body>
+  <main class="stage">
+    <section class="tile" id="selfTile">
+      <h2>Camera: what others see</h2>
+      <div class="frame">
+        <video id="selfView" autoplay muted playsinline></video>
+        <button id="miniFloat" class="float">Float on top</button>
+      </div>
+    </section>
+
+    <section class="tile" id="screenTile" hidden>
+      <h2>Screen share test: what the site would receive</h2>
+      <div class="frame"><video id="screenView" autoplay muted playsinline></video></div>
+    </section>
+
+    <div class="bar">
+      <button id="btnShare">Share screen (test)</button>
+      <button id="btnScreenInCam">Add screen to camera</button>
+      <button id="btnFloat">Float on top</button>
+      <button id="btnMini">Self-view window</button>
+    </div>
+    <p id="status" role="status"></p>
+    <p class="hint">Tip: when testing a share, pick a different window than this one, otherwise you will see a mirror tunnel.
+      Changes in the controls panel apply instantly here.</p>
+  </main>
+  <iframe id="controls" src="popup.html?embedded=1" title="CamStudio controls"></iframe>
+  <script src="studio.js"></script>
+</body>
+</html>

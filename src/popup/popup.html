@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>CamStudio</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>CamStudio</h1>
+    <label class="switch" title="Turn all effects on or off">
+      <input type="checkbox" id="enabled" /><span></span>
+    </label>
+  </header>
+
+  <section class="quick">
+    <button id="privacy" class="tally" aria-pressed="false">Privacy<small>Alt+Shift+P</small></button>
+    <button id="freeze" class="tally" aria-pressed="false">Freeze camera<small>Alt+Shift+F</small></button>
+    <button id="freezeScreen" class="tally" aria-pressed="false">Freeze screen<small>Alt+Shift+D</small></button>
+    <button id="snapshot">Snapshot<small>Alt+Shift+S</small></button>
+  </section>
+
+  <section class="quick single">
+    <button id="preview" class="toggle" aria-pressed="false">Preview what others see<small>small window on your call tab</small></button>
+  </section>
+
+  <section>
+    <h2>Picture</h2>
+    <label class="row">Mirror my video <span class="switch"><input type="checkbox" id="mirror" /><span></span></span></label>
+  </section>
+
+  <section>
+    <h2>Background</h2>
+    <div class="seg" data-key="bgMode">
+      <button data-value="none">None</button>
+      <button data-value="blur">Blur</button>
+      <button data-value="image">Image</button>
+    </div>
+    <label class="row" id="blurRow">Blur strength <input type="range" id="blurPx" min="4" max="40" /></label>
+    <div id="imageRow" class="row">
+      <label class="file">Choose image<input type="file" id="bgFile" accept="image/*" /></label>
+      <img id="bgThumb" alt="Background preview" hidden />
+    </div>
+  </section>
+
+  <section>
+    <h2>Layout</h2>
+    <div class="seg" data-key="layout">
+      <button data-value="full">Full frame</button>
+      <button data-value="bottom-left">Bottom left</button>
+      <button data-value="bottom-right">Bottom right</button>
+    </div>
+    <label class="row" id="scaleRow">Tile size <input type="range" id="tileScale" min="25" max="70" /></label>
+  </section>
+
+  <section>
+    <h2>Screen</h2>
+    <div class="seg" data-key="screenLayout">
+      <button data-value="none">No camera</button>
+      <button data-value="bottom-left">Bottom left</button>
+      <button data-value="bottom-right">Bottom right</button>
+    </div>
+    <label class="row" id="screenScaleRow">Camera size <input type="range" id="screenTileScale" min="15" max="50" /></label>
+    <label class="row">Show screen in my camera <span class="switch"><input type="checkbox" id="screenInCamera" /><span></span></span></label>
+    <label class="row">Privacy also hides screen <span class="switch"><input type="checkbox" id="privacyCoversScreen" /><span></span></span></label>
+    <p class="hint">Screen in camera: turn it on, then click the blue <b>Choose screen</b> button that appears at the
+      top right of your call tab. The camera position above applies to shared screens and to screen in camera.</p>
+  </section>
+
+  <section>
+    <h2>Gestures</h2>
+    <label class="row">Finger snap to vanish <span class="switch"><input type="checkbox" id="gestureSnap" /><span></span></span></label>
+    <div class="seg" data-key="snapStyle">
+      <button data-value="dust">Dust</button>
+      <button data-value="fade">Fade</button>
+    </div>
+    <div class="row" style="gap:8px">
+      <button id="vanish" class="toggle" aria-pressed="false" style="flex:1">Vanish now</button>
+      <button id="captureBg" style="flex:1" disabled>Capture background</button>
+    </div>
+    <p class="hint" id="captureNote"></p>
+    <p class="hint">Capture your empty background first, so that when you vanish only you disappear and the room stays.
+      To snap: hold your hand up, press thumb and middle finger together for a moment, then snap. Snap again to come back.
+      Good light and a clear view of your hand help.</p>
+  </section>
+
+  <section>
+    <h2>Privacy screen</h2>
+    <div class="seg" data-key="privacyStyle">
+      <button data-value="blur">Heavy blur</button>
+      <button data-value="black">Black</button>
+    </div>
+  </section>
+
+  <footer id="note">Reload open call tabs once after installing or updating. Start screen shares after that.</footer>
+  <script src="popup.js"></script>
+</body>
+</html>

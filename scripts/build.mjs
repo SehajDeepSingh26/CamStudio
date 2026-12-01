@@ -1,0 +1,39 @@
+// Bundles every entry point into a single self-contained script in dist/ and copies static files.
+// Content scripts must be classic (non-module) scripts, so each entry is built as its own IIFE bundle.
+import { build, context } from 'esbuild';
+import { cp, mkdir, rm } from 'node:fs/promises';
+
+const watch = process.argv.includes('--watch');
+
+await rm('dist', { recursive: true, force: true });
+await mkdir('dist', { recursive: true });
+
+const options = {
+  entryPoints: {
+    inject: 'src/inject/index.ts',            // runs in the page (MAIN world)
+    bridge: 'src/content/bridge.ts',          // runs in the extension's isolated world
+    'service-worker': 'src/background/service-worker.ts',
+    popup: 'src/popup/popup.ts',
+  },
+  outdir: 'dist',
+  bundle: true,
+  format: 'iife',
+  target: 'chrome110',
+  sourcemap: watch,
+  minify: !watch,
+  logLevel: 'info',
+};
+
+await cp('manifest.json', 'dist/manifest.json');
+await cp('src/popup/popup.html', 'dist/popup.html');
+await cp('src/popup/popup.css', 'dist/popup.css');
+await cp('public', 'dist', { recursive: true });
+
+if (watch) {
+  const ctx = await context(options);
+  await ctx.watch();
+  console.log('Watching for changes... reload the extension in chrome://extensions after each rebuild.');
+} else {
+  await build(options);
+  console.log('Built to dist/. Load that folder via chrome://extensions > Load unpacked.');
+}

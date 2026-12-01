@@ -1,0 +1,21 @@
+{
+  "name": "camstudio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension: mirror, virtual background, blur, corner layout, freeze and panic privacy for any site that uses your camera.",
+  "scripts": {
+    "postinstall": "node scripts/setup-assets.mjs",
+    "setup": "node scripts/setup-assets.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.7",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
