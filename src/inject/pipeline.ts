@@ -120,8 +120,10 @@ export class Pipeline {
     let drewLive = false;
     if (!s.enabled) {
       c.drawRaw(v);
+    } else if (s.privacy && screen && !s.privacyCoversScreen) {
+      c.drawLive(v, null, s, { screen, hidePerson: true }); // privacy hides only you; the screen stays
     } else if (s.privacy) {
-      c.drawPrivacy(v, s);                       // privacy always wins; the screen is not shown
+      c.drawPrivacy(v, s);                       // privacy wins; the screen is hidden too
     } else if (s.freezeCamera && this.hasSnapshot && !screen) {
       c.drawFrozen();
     } else {
