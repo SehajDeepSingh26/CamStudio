@@ -101,9 +101,23 @@ async function renderCapture(): Promise<void> {
       : 'Click, step out of frame, and hold still for 3 seconds.';
 }
 
+/**
+ * Shows the shortcut the browser really assigned to each button. It can differ from the default:
+ * people can change shortcuts, and the browser leaves one unset if another extension already uses it.
+ */
+async function renderShortcuts(): Promise<void> {
+  const keys = new Map((await chrome.commands.getAll()).map((c) => [c.name, c.shortcut]));
+  document.querySelectorAll<HTMLElement>('small[data-command]').forEach((el) => {
+    const key = keys.get(el.dataset.command!);
+    el.textContent = key || 'No shortcut';
+    el.title = key ? '' : 'Set one at chrome://extensions/shortcuts';
+  });
+}
+
 async function init(): Promise<void> {
   s = await loadSettings();
   render();
+  renderShortcuts().catch(() => {}); // the default labels in popup.html stay if this fails
 
   $<HTMLInputElement>('enabled').onchange = (e) => update({ enabled: (e.target as HTMLInputElement).checked });
   $<HTMLInputElement>('mirror').onchange = (e) => update({ mirror: (e.target as HTMLInputElement).checked });
