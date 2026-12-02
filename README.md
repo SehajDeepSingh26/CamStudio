@@ -82,7 +82,7 @@ Then in the browser:
 2. Click the CamStudio icon. Turn on **Mirror my video** and watch your picture flip.
 3. Under **Background**, click **Blur**. Your room blurs after a second or two (the model loads
    the first time).
-4. Press **Alt+Shift+P**. Your picture is hidden. Press it again to come back.
+4. Press **Alt+Shift+H**. Your picture is hidden. Press it again to come back.
 5. Click **Preview what others see** to get a small window showing the exact outgoing stream.
 
 If all of that works, try a real call: open <https://meet.jit.si> or <https://meet.google.com> and
@@ -102,7 +102,7 @@ goes through untouched. Use it to quickly check whether a problem is caused by C
 
 ### Privacy (panic button)
 
-**Button:** Privacy · **Shortcut:** Alt+Shift+P
+**Button:** Privacy · **Shortcut:** Alt+Shift+H
 
 Replaces your picture with a heavy blur or plain black (see [Privacy screen style](#privacy-screen-style)).
 Press again to come back. Use it when someone walks in, or you need a moment off camera without
@@ -120,7 +120,7 @@ away for a moment. Press again to go live.
 
 ### Snapshot
 
-**Button:** Snapshot · **Shortcut:** Alt+Shift+S
+**Button:** Snapshot · **Shortcut:** Alt+Shift+U
 
 Downloads a PNG of exactly what your camera is sending, effects included.
 
@@ -171,7 +171,7 @@ Meet, Teams and so on). Start the share **after** loading CamStudio and reloadin
 
 | Control | What it does |
 |---|---|
-| **Freeze screen** (Alt+Shift+D) | Holds the current picture of your shared screen while you keep working. Your camera tile stays live. |
+| **Freeze screen** (Alt+Shift+K) | Holds the current picture of your shared screen while you keep working. Your camera tile stays live. |
 | **Screen: No camera / Bottom left / Bottom right** | Puts your camera cutout in that corner of the shared screen, presenter style. |
 | **Camera size** | How big your cutout is on the shared screen. |
 | **Privacy also hides screen** | On: Privacy blacks out the shared screen too. Off: the screen stays visible and only you are hidden. It does nothing unless a screen is showing. |
@@ -252,12 +252,23 @@ you're there but not what you're doing), or plain black.
 
 | Shortcut | Action |
 |---|---|
-| Alt+Shift+P | Privacy on/off |
+| Alt+Shift+H | Privacy on/off (H for "hide") |
 | Alt+Shift+F | Freeze / unfreeze camera |
-| Alt+Shift+D | Freeze / unfreeze shared screen |
-| Alt+Shift+S | Save a snapshot |
+| Alt+Shift+K | Freeze / unfreeze shared screen |
+| Alt+Shift+U | Save a snapshot |
 
-Change them at `chrome://extensions/shortcuts`. They work while Chrome is focused.
+They work while the browser window is focused. The popup always shows the shortcut that is
+really set, or **No shortcut** if there is none.
+
+These keys were chosen because they are free in Chrome, Edge and Brave, and in Google Meet, Teams
+and Zoom on the web, so they don't replace anything you already use. (Chrome uses Alt+Shift+P and
+Alt+Shift+D for tab groups and duplicating tabs; Teams and Zoom use Alt+Shift+S.)
+
+To change a shortcut, open `chrome://extensions/shortcuts` (Edge: `edge://extensions/shortcuts`,
+Brave: `brave://extensions/shortcuts`). If another extension already uses a key, the browser leaves
+ours unset, and you can pick a different one there.
+
+On a Mac, Alt is the **Option** key.
 
 ---
 
