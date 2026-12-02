@@ -53,7 +53,7 @@
   "commands": {
     "toggle-privacy": {
       "suggested_key": {
-        "default": "Alt+Shift+P"
+        "default": "Alt+Shift+H"
       },
       "description": "Panic privacy: hide your camera instantly (press again to restore)"
     },
@@ -65,13 +65,13 @@
     },
     "toggle-screen-freeze": {
       "suggested_key": {
-        "default": "Alt+Shift+D"
+        "default": "Alt+Shift+K"
       },
       "description": "Freeze / unfreeze your shared screen"
     },
     "snapshot": {
       "suggested_key": {
-        "default": "Alt+Shift+S"
+        "default": "Alt+Shift+U"
       },
       "description": "Save a snapshot of your processed camera feed"
     }
