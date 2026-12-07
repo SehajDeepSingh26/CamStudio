@@ -3,6 +3,7 @@
  * a frame timer that keeps running in background tabs, and the glue that makes the fake track
  * behave like a real one (stop() releases the real device, "ended" is announced to the site).
  */
+import { trustedBlobUrl } from './trusted-urls';
 
 export function createPlayer(stream: MediaStream): HTMLVideoElement {
   const video = document.createElement('video');
@@ -15,7 +16,8 @@ export function createPlayer(stream: MediaStream): HTMLVideoElement {
 /**
  * Calls `cb` about `fps` times per second. It is driven by a Web Worker because Chrome pauses
  * animation frames and throttles timers in background tabs (exactly where a call tab sits while
- * you present). Falls back to setInterval if the page's security policy blocks workers.
+ * you present). On Trusted Types sites (Meet) the worker's address goes through our policy.
+ * Falls back to setInterval if the page's security policy still blocks workers.
  */
 export function startTicker(frame: () => void, fps = 30): { stop(): void } {
   const ms = Math.round(1000 / fps);
@@ -32,7 +34,7 @@ export function startTicker(frame: () => void, fps = 30): { stop(): void } {
 
   try {
     url = URL.createObjectURL(new Blob([`setInterval(()=>postMessage(0),${ms})`], { type: 'text/javascript' }));
-    worker = new Worker(url);
+    worker = new Worker(trustedBlobUrl(url));
     worker.onmessage = () => { if (!stopped) cb(); };
     worker.onerror = fallback;
   } catch {

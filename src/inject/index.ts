@@ -10,12 +10,14 @@
 import { CAPTURE_DELAY_S, DEFAULT_SETTINGS, type Settings } from '../shared/settings';
 import { backgroundStore } from './background-capture';
 import { SnapDetector } from './gesture';
+import { micGuard } from './mic-guard';
 import { Pipeline } from './pipeline';
 import { PreviewOverlay } from './preview';
 import { cameraPersonLayer, cameras, screens } from './registry';
 import { ScreenPipeline } from './screen-pipeline';
 import { screenSource } from './screen-source';
 import { Segmenter } from './segmenter';
+import { setAssetBase } from './trusted-urls';
 
 const INSTALLED = Symbol.for('camstudio.installed');
 
@@ -47,6 +49,7 @@ function install(): void {
   const postState = () => safely('status report', () =>
     post('state', {
       camera: cameras.size > 0,
+      sharing: screens.size > 0,  // the site is sharing a screen from this page
       screen: screenSource.active,
       countdown: captureCountdown,
       capturedAt: backgroundStore.capturedAt,
@@ -60,10 +63,19 @@ function install(): void {
     captureTimer = undefined;
     captureCountdown = 0;
   };
+  /**
+   * Away Mode: your mic is silent while you are vanished, if that option is on. Only on a page where
+   * your camera runs (the call), so vanishing never silences some other tab that uses the mic.
+   */
+  const syncMic = () => safely('mic mute', () => {
+    micGuard.setMuted(settings.enabled && settings.snapHidden && settings.awayMuteMic && cameras.size > 0);
+    postState();
+  });
+
   /** Called whenever a camera starts or stops on this page. */
   const camerasChanged = () => {
     if (cameras.size === 0) { cancelCapture(); backgroundStore.clear(); } // never keep your room after the camera stops
-    postState();
+    syncMic(); // also reports state
     syncPreview();
   };
 
@@ -91,11 +103,12 @@ function install(): void {
     if (!owner) owner = e.data.ext ?? '';
     if ((e.data.ext ?? '') !== owner) return; // ignore a second copy of the extension
     switch (e.data.type) {
-      case 'init': settings = e.data.settings; assetBase = e.data.assetBase; markReady(); syncPreview(); break;
+      case 'init': settings = e.data.settings; assetBase = e.data.assetBase; setAssetBase(assetBase); markReady(); syncPreview(); syncMic(); break;
       case 'settings':
         settings = e.data.settings;
         if (!settings.screenInCamera) screenSource.detach(); // switched off: release the screen
         syncPreview();
+        syncMic();
         break;
       case 'snapshot': cameras.forEach((p) => p.snapshot()); break;
       case 'pick-screen': pickScreenForCamera(); break;
@@ -126,13 +139,19 @@ function install(): void {
    */
   const onSnap = (hidden: boolean) => {
     settings = { ...settings, snapHidden: hidden };
+    syncMic(); // mute / unmute together with the vanish, not after the round trip
     post('snap', { hidden });
   };
 
   // Camera
   MediaDevices.prototype.getUserMedia = async function (constraints?: MediaStreamConstraints) {
     const stream = await originalGetUserMedia.call(this, constraints);
-    if (!constraints?.video || stream.getVideoTracks().length === 0) return stream; // audio-only: leave alone
+    if (stream.getAudioTracks().length) {
+      micGuard.guard(stream); // never throws; the mic works as normal unless you vanish
+      await whenSettingsReady();
+      syncMic();
+    }
+    if (!constraints?.video || stream.getVideoTracks().length === 0) return stream; // audio-only: no video work
 
     let pipeline: Pipeline | null = null;
     try {
@@ -163,7 +182,8 @@ function install(): void {
       await pipeline.start();
       const started = pipeline;
       screens.add(started);
-      started.onStop = () => screens.delete(started);
+      started.onStop = () => { screens.delete(started); postState(); };
+      postState(); // cosmetic; cannot throw
       return started.output;
     } catch (err) {
       console.warn('[CamStudio] Falling back to the original screen share:', err);

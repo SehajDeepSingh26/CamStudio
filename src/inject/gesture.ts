@@ -10,9 +10,13 @@
  * are hidden only the peace sign is.
  * Index-finger pinches (the "OK" sign) are ignored, because the thumb must be closer to the middle
  * finger than to the index finger. This is a heuristic, not a trained snap model, so the numbers
- * below are the first thing to adjust. Loads lazily and reports failures.
+ * below are the first thing to adjust. Loads lazily and reports failures. On sites that block
+ * MediaPipe in the page (Teams) the hand model runs in CamStudio's hidden helper frame; its answers
+ * arrive a frame later and are judged with the time their frame was taken, so the timings hold.
  */
-import { FilesetResolver, HandLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import { HAND_MODEL_FILE, HAND_OPTIONS } from '../shared/ai-models';
+import { loadInFrame, sendToFrame, whereToRunAi, type AiResult } from './ai-frame-client';
 import { loadOneAtATime } from './mp-queue';
 
 // --- tuning ------------------------------------------------------------------------------
@@ -44,6 +48,8 @@ type Phase = 'idle' | 'loaded' | 'released';
 /** One reading of the hand, all distances as fractions of the hand's own size. */
 interface Sample { mid: number; idx: number; palm: number; peace: boolean }
 
+type Landmark = { x: number; y: number };
+
 /** What a recognised gesture asks for. */
 export type GestureHit = 'snap' | 'peace';
 
@@ -66,6 +72,8 @@ export class SnapDetector {
   private peaceSince = 0;       // when the current peace sign started (0 = not showing one)
   private lastPeaceAt = 0;
   private mustOpen = false;      // after a too-long hold, wait for the fingers to open before listening again
+  private inFrame = false;       // the hand model runs in the helper frame, not here
+  private frameResults: AiResult[] = []; // answers from the helper frame not judged yet, oldest first
 
   private log(level: 'info' | 'warn', message: string, detail?: unknown): void {
     console[level](message, detail ?? '');
@@ -83,7 +91,8 @@ export class SnapDetector {
     }
     this.status = 'loading';
     this.log('info', '[CamStudio] Snap tracking: loading hand model');
-    loadOneAtATime(() => this.load(assetBase))
+    whereToRunAi()
+      .then((where) => (where === 'frame' ? this.loadInFrame(assetBase) : loadOneAtATime(() => this.load(assetBase))))
       .then(() => (this.status = 'ready'))
       .catch((err) => {
         this.status = 'failed';
@@ -92,16 +101,24 @@ export class SnapDetector {
       });
   }
 
+  private async loadInFrame(assetBase: string): Promise<void> {
+    const info = await loadInFrame(assetBase, 'hand',
+      (r) => this.frameResults.push(r),
+      (err) => {
+        this.status = 'failed';
+        this.lastError = err.message;
+        this.log('warn', "[CamStudio] Hand tracking stopped (helper frame):", err);
+      });
+    this.inFrame = true;
+    this.log('info', `[CamStudio] Snap tracking: hand model ready (${info.delegate}, in CamStudio's helper frame)`);
+  }
+
   private async load(assetBase: string): Promise<void> {
     const fileset: Fileset = await FilesetResolver.forVisionTasks(assetBase + 'wasm');
     const make = (delegate: Delegate) =>
       HandLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: assetBase + 'models/hand_landmarker.task', delegate },
-        runningMode: 'VIDEO',
-        numHands: 1,
-        minHandDetectionConfidence: 0.4,
-        minHandPresenceConfidence: 0.4,
-        minTrackingConfidence: 0.4,
+        ...HAND_OPTIONS,
+        baseOptions: { modelAssetPath: assetBase + HAND_MODEL_FILE, delegate },
       });
     try {
       this.model = await make('GPU');
@@ -125,26 +142,51 @@ export class SnapDetector {
    * sign. Returns what it recognised on this frame, or null.
    */
   update(video: HTMLVideoElement, now: number, hidden = false): GestureHit | null {
-    if (this.status !== 'ready' || !this.model || !video.videoWidth) return null;
+    if (this.status !== 'ready' || (!this.model && !this.inFrame) || !video.videoWidth) return null;
+    if (this.inFrame) return this.updateFromFrame(video, now, hidden);
     if (now < this.cooldownUntil || now - this.lastRun < DETECT_EVERY_MS) return null;
     this.lastRun = now;
 
-    const w = INPUT_WIDTH;
-    const h = Math.max(1, Math.round((w * video.videoHeight) / video.videoWidth));
-    if (this.input.width !== w || this.input.height !== h) { this.input.width = w; this.input.height = h; }
-    this.input.getContext('2d')!.drawImage(video, 0, 0, w, h);
-
-    let hand: NormalizedLandmark[] | undefined;
+    const [w, h] = this.drawInput(video);
+    let hand: Landmark[] | undefined;
     try {
-      hand = this.model.detectForVideo(this.input, now).landmarks[0];
+      hand = this.model!.detectForVideo(this.input, now).landmarks[0];
     } catch (err) {
       this.status = 'failed';
       this.lastError = err instanceof Error ? err.message : String(err);
       this.log('warn', '[CamStudio] Hand tracking stopped:', err);
       return null;
     }
+    return this.judge(hand ? this.measure(hand, w, h) : null, now, hidden);
+  }
 
-    const sample = hand ? this.measure(hand, w, h) : null; // null = no hand in view
+  /** Helper-frame version: send this frame, and judge the last answer by the time its frame was taken. */
+  private updateFromFrame(video: HTMLVideoElement, now: number, hidden: boolean): GestureHit | null {
+    if (now >= this.cooldownUntil && now - this.lastRun >= DETECT_EVERY_MS) {
+      this.drawInput(video);
+      if (sendToFrame('hand', this.input, now)) this.lastRun = now;
+    }
+    const results = this.frameResults.splice(0);
+    for (const r of results) {
+      // An answer already on its way when a gesture fired belongs to the cooldown: ignore it.
+      if (r.t < this.cooldownUntil) continue;
+      const hit = this.judge(r.hand ? this.measure(r.hand, r.w, r.h) : null, r.t, hidden);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  /** Draws a small copy of the camera frame to detect hands on; returns its size. */
+  private drawInput(video: HTMLVideoElement): [number, number] {
+    const w = INPUT_WIDTH;
+    const h = Math.max(1, Math.round((w * video.videoHeight) / video.videoWidth));
+    if (this.input.width !== w || this.input.height !== h) { this.input.width = w; this.input.height = h; }
+    this.input.getContext('2d')!.drawImage(video, 0, 0, w, h);
+    return [w, h];
+  }
+
+  /** Runs one reading of the hand (or none) through the snap or peace rules. */
+  private judge(sample: Sample | null, now: number, hidden: boolean): GestureHit | null {
     this.diagnose(sample, now);
     if (hidden) {
       this.phase = 'idle';                                  // a half-finished snap means nothing now
@@ -242,7 +284,7 @@ export class SnapDetector {
   // --- measuring ---------------------------------------------------------------------------
 
   /** Thumb-to-fingertip distances and middle-fingertip-to-palm distance, as fractions of hand size. */
-  private measure(lm: NormalizedLandmark[], w: number, h: number): Sample {
+  private measure(lm: Landmark[], w: number, h: number): Sample {
     const d = (a: number, b: number) => Math.hypot((lm[a].x - lm[b].x) * w, (lm[a].y - lm[b].y) * h);
     const size = Math.max(1e-3, d(0, 9)); // wrist to middle-finger knuckle
     const palmIdx = [0, 5, 9, 13, 17];

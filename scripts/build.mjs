@@ -14,6 +14,8 @@ const options = {
     bridge: 'src/content/bridge.ts',          // runs in the extension's isolated world
     'service-worker': 'src/background/service-worker.ts',
     popup: 'src/popup/popup.ts',
+    'ai-frame': 'src/ai-frame/ai-frame.ts',  // invisible helper frame for sites that block the models in the page (Teams)
+    'ai-worker': 'src/ai-frame/ai-worker.ts', // runs one model per worker inside that helper frame
   },
   outdir: 'dist',
   bundle: true,
@@ -27,6 +29,7 @@ const options = {
 await cp('manifest.json', 'dist/manifest.json');
 await cp('src/popup/popup.html', 'dist/popup.html');
 await cp('src/popup/popup.css', 'dist/popup.css');
+await cp('src/ai-frame/ai-frame.html', 'dist/ai-frame.html');
 await cp('public', 'dist', { recursive: true });
 
 if (watch) {

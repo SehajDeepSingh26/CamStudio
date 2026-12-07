@@ -29,7 +29,7 @@ is needed.
   - [Capture background](#capture-background)
   - [Privacy screen style](#privacy-screen-style)
 - [Keyboard shortcuts](#keyboard-shortcuts)
-- [The status pill on the page](#the-status-pill-on-the-page)
+- [The pill on the page](#the-pill-on-the-page)
 - [Which sites it works on](#which-sites-it-works-on)
 - [Privacy and data](#privacy-and-data)
 - [Troubleshooting](#troubleshooting)
@@ -213,6 +213,9 @@ Snap your fingers on camera and you disappear; your room (or screen) stays.
 - **Dust** crumbles you into pieces that drift away and fly back; **Fade** simply fades you out and in.
 - **Vanish now / Return** does the same thing from the popup, which is handy to try the effect
   without a perfect snap.
+- **Mute mic while vanished** (on by default) silences your microphone while you are gone and
+  brings it back when you return. If you had muted yourself in the call app, you stay muted.
+  The call app still shows you as unmuted; it simply receives silence.
 
 For the best results, [capture your background](#capture-background) first. Without it, the space
 you leave is filled with a dark backdrop (or your chosen background image or blur).
@@ -233,7 +236,7 @@ Takes one picture of your empty room so that when you vanish, the room shows whe
 it looks like you simply left.
 
 1. Click **Capture background**.
-2. You have **3 seconds** to step out of frame. The status pill counts down.
+2. You have **3 seconds** to step out of frame. A small pill at the top right of the call tab counts down.
 3. Stay out of frame until it says **Background captured**.
 
 The picture stays **in memory only** for **10 minutes** and is deleted when your camera stops.
@@ -272,15 +275,19 @@ On a Mac, Alt is the **Option** key.
 
 ---
 
-## The status pill on the page
+## The pill on the page
 
-A small pill at the top right of the call tab tells you what CamStudio is doing. Only you see it;
-it is not part of your video.
+CamStudio shows nothing on the call tab about what it is doing: no "Privacy on", "Frozen" or
+"Vanished" message. If you share your screen, such a message could give away what you did. The
+popup always shows the current state.
 
-- **Red dot:** something is changing what others see: *Privacy on*, *Camera frozen*,
-  *Screen frozen* or *Camera vanished*.
-- **Blue dot:** information only, for example the background capture countdown,
-  *Background captured*, or *Screen in camera* with the **Choose screen** button.
+A small pill appears at the top right of the call tab only when you need to act:
+
+- the **background capture countdown** ("step out of frame") and *Background captured*;
+- **Screen in camera** with the **Choose screen** button, the only way to open Chrome's screen picker.
+
+While you share your screen (or Screen in camera is showing one), even the countdown is hidden;
+only the Choose screen button stays.
 
 ---
 
@@ -291,8 +298,9 @@ CamStudio works on any website that uses your camera through the browser.
 | Site | Status |
 |---|---|
 | webcamtests.com and similar test pages | Tested, all features work |
-| Google Meet | Mirror, freeze, privacy and snapshot work. Background blur/image, corner layouts and gestures do not work yet: Meet's page security (Trusted Types) blocks the AI library from loading. A fix is planned. |
-| Jitsi (meet.jit.si), Teams on the web, others | Expected to work. Please report what you find. |
+| Google Meet | All features. Meet's stricter page security (Trusted Types) is handled; please report anything that doesn't work. |
+| Microsoft Teams on the web | All features. Teams blocks the AI models in the page, so CamStudio runs them in its own invisible helper frame; the outline around you may update a little less often than on Meet. Effects slow down if the Teams tab is in the background. |
+| Jitsi (meet.jit.si), others | Expected to work. Please report what you find. |
 | Desktop apps (Zoom app, Teams app) | Not supported. A browser extension only sees browser tabs. |
 
 ---
@@ -364,7 +372,15 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 - If anything fails while setting up, the site gets the original camera, so CamStudio can never
   break a call.
 - MediaPipe loads its wasm glue code with a `<script>` tag. Sites that enforce Trusted Types
-  (such as Meet) block that, so background effects and gestures are unavailable there for now.
+  (such as Meet) block plain script addresses, so `src/inject/trusted-urls.ts` creates one named
+  policy, `camstudio`, that vouches only for the extension's own `wasm/` files and its frame-timer
+  worker. It is active only while a model loads, and no page-wide default policy is created.
+- Some sites (Microsoft Teams) refuse that policy and also block WebAssembly in the page. There,
+  `src/inject/ai-frame-client.ts` adds one invisible 1x1 frame that belongs to the extension
+  (`src/ai-frame/`), where the site's rules don't apply. The page sends it a small copy of each
+  camera frame; inside it, each model runs in its own worker and sends back the person mask or the
+  hand landmarks about a frame later. The decision is made once per page, and on every other site
+  the models run in the page as before.
 
 ### Where to change things
 
@@ -374,14 +390,16 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 | How a frame looks (blur, tile, privacy) | `src/inject/compositor.ts` |
 | Which frame is shown (live/frozen/privacy) | `src/inject/pipeline.ts` |
 | Person cutout quality / model | `src/inject/segmenter.ts` |
-| How MediaPipe models are loaded | `src/inject/mp-queue.ts` |
+| How MediaPipe models are loaded | `src/inject/mp-queue.ts`, `src/inject/trusted-urls.ts` |
+| Which models and model options are used | `src/shared/ai-models.ts` |
+| Running the models on sites that block them (Teams) | `src/inject/ai-frame-client.ts`, `src/ai-frame/*` |
 | Camera + screen-share interception | `src/inject/index.ts` |
 | Screen in camera source and its freeze | `src/inject/screen-source.ts` |
 | Snap and peace sign detection thresholds | `src/inject/gesture.ts` |
 | Vanish / return animation | `src/inject/snap-effect.ts` |
 | Saved room background | `src/inject/background-capture.ts` |
 | On-page preview window (and Float) | `src/inject/preview.ts` |
-| Status pill and "Choose screen" button | `src/content/badge.ts`, `src/content/bridge.ts` |
+| Countdown pill and "Choose screen" button | `src/content/badge.ts`, `src/content/bridge.ts` |
 | Screen share: freeze, camera tile, privacy | `src/inject/screen-pipeline.ts` |
 | Frame timer / track lifecycle helpers | `src/inject/stream-utils.ts` |
 | Which pipelines are alive | `src/inject/registry.ts` |

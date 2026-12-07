@@ -34,6 +34,7 @@ export interface Settings {
   gestureSnap: boolean;          // a finger snap toggles vanish / return
   snapHidden: boolean;           // your camera feed is currently "snapped away"
   snapStyle: SnapStyle;          // how you disappear: crumble into dust, or a plain fade
+  awayMuteMic: boolean;          // Away Mode: your mic is silent while you are vanished
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -56,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gestureSnap: false,
   snapHidden: false,
   snapStyle: 'dust',
+  awayMuteMic: true,
 };
 
 export const STORAGE_KEY = 'camstudio.settings';
