@@ -299,7 +299,7 @@ CamStudio works on any website that uses your camera through the browser.
 | Site | Status |
 |---|---|
 | webcamtests.com and similar test pages | Tested, all features work |
-| Google Meet | Mirror, freeze, privacy and snapshot work. Background blur/image, corner layouts and gestures do not work yet: Meet's page security (Trusted Types) blocks the AI library from loading. A fix is planned. |
+| Google Meet | All features. Meet's stricter page security (Trusted Types) is handled; please report anything that doesn't work. |
 | Jitsi (meet.jit.si), Teams on the web, others | Expected to work. Please report what you find. |
 | Desktop apps (Zoom app, Teams app) | Not supported. A browser extension only sees browser tabs. |
 
@@ -372,7 +372,9 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 - If anything fails while setting up, the site gets the original camera, so CamStudio can never
   break a call.
 - MediaPipe loads its wasm glue code with a `<script>` tag. Sites that enforce Trusted Types
-  (such as Meet) block that, so background effects and gestures are unavailable there for now.
+  (such as Meet) block plain script addresses, so `src/inject/trusted-urls.ts` creates one named
+  policy, `camstudio`, that vouches only for the extension's own `wasm/` files and its frame-timer
+  worker. It is active only while a model loads, and no page-wide default policy is created.
 
 ### Where to change things
 
@@ -382,7 +384,7 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 | How a frame looks (blur, tile, privacy) | `src/inject/compositor.ts` |
 | Which frame is shown (live/frozen/privacy) | `src/inject/pipeline.ts` |
 | Person cutout quality / model | `src/inject/segmenter.ts` |
-| How MediaPipe models are loaded | `src/inject/mp-queue.ts` |
+| How MediaPipe models are loaded | `src/inject/mp-queue.ts`, `src/inject/trusted-urls.ts` |
 | Camera + screen-share interception | `src/inject/index.ts` |
 | Screen in camera source and its freeze | `src/inject/screen-source.ts` |
 | Snap and peace sign detection thresholds | `src/inject/gesture.ts` |
