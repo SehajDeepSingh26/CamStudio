@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, loadSettings, patchSettings, STORAGE_KEY, type Settin
 import { CAPTURED_FLASH_MS, updateBadge, type PageState } from './badge';
 
 let current: Settings = { ...DEFAULT_SETTINGS };
-let pageState: PageState = { camera: false, sharing: false, screen: false, countdown: 0, capturedAt: null };
+let pageState: PageState = { camera: false, sharing: false, micMuted: false, screen: false, countdown: 0, capturedAt: null };
 
 /** False once the extension has been reloaded or updated while this page stayed open. */
 const alive = () => !!chrome.runtime?.id;
@@ -62,6 +62,7 @@ window.addEventListener('message', (e) => {
     pageState = {
       camera: !!e.data.camera,
       sharing: !!e.data.sharing,
+      micMuted: !!e.data.micMuted,
       screen: !!e.data.screen,
       countdown: Number(e.data.countdown) || 0,
       capturedAt: typeof e.data.capturedAt === 'number' ? e.data.capturedAt : null,

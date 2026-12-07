@@ -213,6 +213,9 @@ Snap your fingers on camera and you disappear; your room (or screen) stays.
 - **Dust** crumbles you into pieces that drift away and fly back; **Fade** simply fades you out and in.
 - **Vanish now / Return** does the same thing from the popup, which is handy to try the effect
   without a perfect snap.
+- **Mute mic while vanished** (on by default) silences your microphone while you are gone and
+  brings it back when you return. If you had muted yourself in the call app, you stay muted.
+  The call app still shows you as unmuted; it simply receives silence.
 
 For the best results, [capture your background](#capture-background) first. Without it, the space
 you leave is filled with a dark backdrop (or your chosen background image or blur).
@@ -278,7 +281,7 @@ A small pill at the top right of the call tab tells you what CamStudio is doing.
 it is not part of your video.
 
 - **Red dot:** something is changing what others see: *Privacy on*, *Camera frozen*,
-  *Screen frozen* or *Camera vanished*.
+  *Screen frozen*, *Camera vanished* or *Mic muted*.
 - **Blue dot:** information only, for example the background capture countdown,
   *Background captured*, or *Screen in camera* with the **Choose screen** button.
 

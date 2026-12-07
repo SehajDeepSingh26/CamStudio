@@ -13,6 +13,7 @@ import type { Settings } from '../shared/settings';
 export interface PageState {
   camera: boolean;
   sharing: boolean;           // the site is sharing a screen from this tab
+  micMuted: boolean;          // Away Mode is holding your mic silent
   screen: boolean;
   countdown: number;          // seconds left before the background is captured (0 = not capturing)
   capturedAt: number | null;  // Date.now() of the saved background, or null
@@ -62,6 +63,7 @@ export function updateBadge(s: Settings, state: PageState, onPick: () => void): 
   if (s.enabled && s.freezeCamera) parts.push('Camera frozen');
   if (s.enabled && s.screenFreeze) parts.push('Screen frozen');
   if (s.enabled && s.snapHidden) parts.push('Camera vanished');
+  if (state.micMuted) parts.push('Mic muted');
   const alerting = parts.length > 0;
   if (needsPick) parts.push('Screen in camera:');
   if (s.enabled && s.showPreview && !state.camera) parts.push('Preview: waiting for your camera on this page');

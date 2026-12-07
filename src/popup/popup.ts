@@ -26,6 +26,7 @@ function render(): void {
   $('vanish').setAttribute('aria-pressed', String(s.snapHidden));
   $('vanish').textContent = s.snapHidden ? 'Return' : 'Vanish now';
   $<HTMLInputElement>('gestureSnap').checked = s.gestureSnap;
+  $<HTMLInputElement>('awayMuteMic').checked = s.awayMuteMic;
   $<HTMLInputElement>('screenTileScale').value = String(Math.round(s.screenTileScale * 100));
   $<HTMLInputElement>('privacyCoversScreen').checked = s.privacyCoversScreen;
   $<HTMLInputElement>('screenInCamera').checked = s.screenInCamera;
@@ -132,6 +133,7 @@ async function init(): Promise<void> {
   $('preview').onclick = () => update({ showPreview: !s.showPreview });
   $('vanish').onclick = () => update({ snapHidden: !s.snapHidden });
   $<HTMLInputElement>('gestureSnap').onchange = (e) => update({ gestureSnap: (e.target as HTMLInputElement).checked });
+  $<HTMLInputElement>('awayMuteMic').onchange = (e) => update({ awayMuteMic: (e.target as HTMLInputElement).checked });
   $('snapshot').onclick = async () => {
     const id = await activeTabId();
     if (id !== undefined) chrome.tabs.sendMessage(id, { type: 'snapshot' }).catch(() => {});

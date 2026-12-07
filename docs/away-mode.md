@@ -102,9 +102,11 @@ src/away/
 
 ## Plan: small pull requests, each testable on its own
 
-1. **Mute the mic while vanished.** `inject/index.ts` also wraps audio-only `getUserMedia` calls and
-   sets `track.enabled = false` on your mic while `snapHidden` is on. Note: the site still shows you
-   as unmuted; it just receives silence.
+1. **Mute the mic while vanished.** *(Built: `src/inject/mic-guard.ts`.)* Every mic track the site
+   receives gets its own `enabled` property, so the site's own mute and ours are kept apart: the mic
+   is live only when the site wants it on and you are not away. Muting yourself in Meet, then
+   vanishing and returning, leaves you muted. The site still shows you as unmuted; it just receives
+   silence. Only pages where your camera runs are affected.
 2. **Capture plumbing.** Arm button, tab capture, offscreen document, playback, status pill. No
    transcription yet; proves capture survives a hidden tab and a closed popup.
 3. **Transcription.** Whisper worker; transcript visible in a debug view.
