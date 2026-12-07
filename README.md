@@ -29,7 +29,7 @@ is needed.
   - [Capture background](#capture-background)
   - [Privacy screen style](#privacy-screen-style)
 - [Keyboard shortcuts](#keyboard-shortcuts)
-- [The status pill on the page](#the-status-pill-on-the-page)
+- [The pill on the page](#the-pill-on-the-page)
 - [Which sites it works on](#which-sites-it-works-on)
 - [Privacy and data](#privacy-and-data)
 - [Troubleshooting](#troubleshooting)
@@ -236,7 +236,7 @@ Takes one picture of your empty room so that when you vanish, the room shows whe
 it looks like you simply left.
 
 1. Click **Capture background**.
-2. You have **3 seconds** to step out of frame. The status pill counts down.
+2. You have **3 seconds** to step out of frame. A small pill at the top right of the call tab counts down.
 3. Stay out of frame until it says **Background captured**.
 
 The picture stays **in memory only** for **10 minutes** and is deleted when your camera stops.
@@ -275,20 +275,19 @@ On a Mac, Alt is the **Option** key.
 
 ---
 
-## The status pill on the page
+## The pill on the page
 
-A small pill at the top right of the call tab tells you what CamStudio is doing. Only you see it;
-it is not part of your video.
+CamStudio shows nothing on the call tab about what it is doing: no "Privacy on", "Frozen" or
+"Vanished" message. If you share your screen, such a message could give away what you did. The
+popup always shows the current state.
 
-- **Red dot:** something is changing what others see: *Privacy on*, *Camera frozen*,
-  *Screen frozen*, *Camera vanished* or *Mic muted*.
-- **Blue dot:** information only, for example the background capture countdown,
-  *Background captured*, or *Screen in camera* with the **Choose screen** button.
+A small pill appears at the top right of the call tab only when you need to act:
 
-**While you share your screen, the pill hides itself.** If you share a window or your whole screen,
-the call tab can be part of what others see, and the pill would give away that you froze or
-vanished. It comes back when the share ends. Check the popup for the current state meanwhile.
-The same applies while **Screen in camera** is showing a screen.
+- the **background capture countdown** ("step out of frame") and *Background captured*;
+- **Screen in camera** with the **Choose screen** button, the only way to open Chrome's screen picker.
+
+While you share your screen (or Screen in camera is showing one), even the countdown is hidden;
+only the Choose screen button stays.
 
 ---
 
@@ -400,7 +399,7 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 | Vanish / return animation | `src/inject/snap-effect.ts` |
 | Saved room background | `src/inject/background-capture.ts` |
 | On-page preview window (and Float) | `src/inject/preview.ts` |
-| Status pill and "Choose screen" button | `src/content/badge.ts`, `src/content/bridge.ts` |
+| Countdown pill and "Choose screen" button | `src/content/badge.ts`, `src/content/bridge.ts` |
 | Screen share: freeze, camera tile, privacy | `src/inject/screen-pipeline.ts` |
 | Frame timer / track lifecycle helpers | `src/inject/stream-utils.ts` |
 | Which pipelines are alive | `src/inject/registry.ts` |

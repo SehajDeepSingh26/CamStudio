@@ -1,19 +1,18 @@
 /**
- * A small status pill shown only to you (it's page UI, not part of the video). It appears when
- * your camera is frozen or privacy is on, while a background capture counts down, and when
- * "screen in camera" is waiting for you to choose a screen, in which case it carries the button
- * that opens Chrome's picker.
+ * A small pill shown only to you (it's page UI, not part of the video), and only when you need to
+ * act: while a background capture counts down ("step out of frame"), and when "screen in camera" is
+ * waiting for you to choose a screen, in which case it carries the button that opens Chrome's picker.
  *
- * While a screen is being shared (by the site, or shown in your camera) the pill hides itself, so it
- * can never appear in what others see and give away that you froze or vanished. The popup still
- * shows everything. Only the "Choose screen" prompt stays, because nothing else can open the picker.
+ * It never shows status such as privacy, freeze or vanish: on a shared screen that would give away
+ * what you did. The popup shows the current state instead. While a screen is being shared (by the
+ * site, or shown in your camera) even the countdown is hidden; only the "Choose screen" prompt
+ * stays, because nothing else can open the picker.
  */
 import type { Settings } from '../shared/settings';
 
 export interface PageState {
   camera: boolean;
   sharing: boolean;           // the site is sharing a screen from this tab
-  micMuted: boolean;          // Away Mode is holding your mic silent
   screen: boolean;
   countdown: number;          // seconds left before the background is captured (0 = not capturing)
   capturedAt: number | null;  // Date.now() of the saved background, or null
@@ -22,7 +21,7 @@ export interface PageState {
 /** How long "Background captured" stays visible after a capture. */
 export const CAPTURED_FLASH_MS = 2500;
 
-interface BadgeParts { host: HTMLElement; text: HTMLElement; dot: HTMLElement; pick: HTMLButtonElement }
+interface BadgeParts { host: HTMLElement; text: HTMLElement; pick: HTMLButtonElement }
 let badge: BadgeParts | null = null;
 
 function ensureBadge(): BadgeParts {
@@ -34,7 +33,7 @@ function ensureBadge(): BadgeParts {
     <style>
       .pill{pointer-events:auto;display:flex;align-items:center;gap:8px;font:600 12px system-ui,sans-serif;color:#fff;
         background:#1b1d22;border:1px solid #3a3d45;border-radius:999px;padding:6px 12px}
-      .dot{width:8px;height:8px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 3px #ff3b3033}
+      .dot{width:8px;height:8px;border-radius:50%;background:#3f5bff;box-shadow:0 0 0 3px #3f5bff33}
       button{font:inherit;color:#fff;background:#3f5bff;border:0;border-radius:999px;padding:4px 10px;cursor:pointer}
       button:hover{background:#5873ff}
       [hidden]{display:none}
@@ -44,7 +43,6 @@ function ensureBadge(): BadgeParts {
   badge = {
     host,
     text: root.getElementById('t')!,
-    dot: root.getElementById('d')!,
     pick: root.getElementById('b') as HTMLButtonElement,
   };
   return badge;
@@ -53,27 +51,17 @@ function ensureBadge(): BadgeParts {
 export function updateBadge(s: Settings, state: PageState, onPick: () => void): void {
   if (window !== window.top) return; // one badge per tab
   const needsPick = s.enabled && s.screenInCamera && state.camera && !state.screen;
-  if (state.sharing || state.screen) {
-    // A screen is on show: say nothing that others could see, except the prompt to pick a screen.
-    showBadge(needsPick ? ['Screen in camera:'] : [], false, needsPick, onPick);
-    return;
-  }
   const parts: string[] = [];
-  if (s.enabled && s.privacy) parts.push('Privacy on');
-  if (s.enabled && s.freezeCamera) parts.push('Camera frozen');
-  if (s.enabled && s.screenFreeze) parts.push('Screen frozen');
-  if (s.enabled && s.snapHidden) parts.push('Camera vanished');
-  if (state.micMuted) parts.push('Mic muted');
-  const alerting = parts.length > 0;
   if (needsPick) parts.push('Screen in camera:');
-  if (s.enabled && s.showPreview && !state.camera) parts.push('Preview: waiting for your camera on this page');
-  if (state.countdown > 0) parts.push(`Capturing background in ${state.countdown}: step out of frame`);
-  else if (state.capturedAt && Date.now() - state.capturedAt < CAPTURED_FLASH_MS) parts.push('Background captured');
-  showBadge(parts, alerting, needsPick, onPick);
+  if (!state.sharing && !state.screen) { // a screen on show could be seen by others: stay quiet
+    if (state.countdown > 0) parts.push(`Capturing background in ${state.countdown}: step out of frame`);
+    else if (state.capturedAt && Date.now() - state.capturedAt < CAPTURED_FLASH_MS) parts.push('Background captured');
+  }
+  showBadge(parts, needsPick, onPick);
 }
 
 /** Draws the pill with these messages, or removes it when there is nothing to say. */
-function showBadge(parts: string[], alerting: boolean, needsPick: boolean, onPick: () => void): void {
+function showBadge(parts: string[], needsPick: boolean, onPick: () => void): void {
   if (parts.length === 0) {
     badge?.host.remove();
     badge = null;
@@ -83,6 +71,4 @@ function showBadge(parts: string[], alerting: boolean, needsPick: boolean, onPic
   b.text.textContent = parts.join(' · ');
   b.pick.hidden = !needsPick;
   b.pick.onclick = onPick;
-  b.dot.style.background = alerting ? '#ff3b30' : '#3f5bff';
-  b.dot.style.boxShadow = `0 0 0 3px ${alerting ? '#ff3b3033' : '#3f5bff33'}`;
 }

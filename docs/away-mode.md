@@ -22,7 +22,9 @@ the popup's **Vanish now** button and any future trigger.
 - **Nothing leaves the computer.** Speech-to-text and summaries run locally. No audio or text is uploaded.
 - **Opt-in, per call.** It only listens after you click **Arm Away Mode** on that call tab. Chrome
   requires that click anyway before an extension can capture a tab's audio.
-- **Always visible.** The status pill shows *Away Mode: listening* whenever audio is being transcribed.
+- **Always visible to you.** The CamStudio toolbar icon shows a badge, and the popup says *Away Mode:
+  listening*, whenever audio is being transcribed. Nothing is drawn on the call tab, which others
+  could see if you share your screen.
 - **Nothing kept.** The transcript lives in memory only and is deleted when you close the catch-up
   panel or the tab. Nothing is saved to disk.
 - **Others' consent.** Transcribing other people may need their consent where you live. The README
@@ -36,7 +38,7 @@ the popup's **Vanish now** button and any future trigger.
 flowchart LR
   subgraph Tab["Call tab (Meet, Teams, ...)"]
     inject["inject.js<br/>mutes your mic while away"]
-    overlay["Catch-up panel<br/>+ status pill"]
+    overlay["Catch-up panel<br/>+ toolbar badge"]
   end
   popup["Popup<br/>Arm Away Mode"] -- "stream id (needs the click)" --> sw
   sw["Service worker<br/>watches snapHidden"] -- "start / pause / stop" --> off
@@ -107,7 +109,7 @@ src/away/
    is live only when the site wants it on and you are not away. Muting yourself in Meet, then
    vanishing and returning, leaves you muted. The site still shows you as unmuted; it just receives
    silence. Only pages where your camera runs are affected.
-2. **Capture plumbing.** Arm button, tab capture, offscreen document, playback, status pill. No
+2. **Capture plumbing.** Arm button, tab capture, offscreen document, playback, toolbar badge. No
    transcription yet; proves capture survives a hidden tab and a closed popup.
 3. **Transcription.** Whisper worker; transcript visible in a debug view.
 4. **Alerts.** Name and question detection with notifications.

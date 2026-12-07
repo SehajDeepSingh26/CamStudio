@@ -50,7 +50,6 @@ function install(): void {
     post('state', {
       camera: cameras.size > 0,
       sharing: screens.size > 0,  // the site is sharing a screen from this page
-      micMuted: micGuard.active,  // we are holding your mic silent (Away Mode)
       screen: screenSource.active,
       countdown: captureCountdown,
       capturedAt: backgroundStore.capturedAt,

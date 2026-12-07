@@ -19,11 +19,6 @@ class MicGuard {
   private wanted = new WeakMap<MediaStreamTrack, boolean>(); // what the site last asked for
   private muted = false;
 
-  /** True while we are holding at least one live mic silent. */
-  get active(): boolean {
-    return this.muted && [...this.tracks].some((t) => t.readyState === 'live');
-  }
-
   /** Takes over every audio track in the stream. Never throws; on failure the track is left as it was. */
   guard(stream: MediaStream): void {
     for (const track of stream.getAudioTracks()) {
