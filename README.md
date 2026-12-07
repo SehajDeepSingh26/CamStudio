@@ -300,7 +300,8 @@ CamStudio works on any website that uses your camera through the browser.
 |---|---|
 | webcamtests.com and similar test pages | Tested, all features work |
 | Google Meet | All features. Meet's stricter page security (Trusted Types) is handled; please report anything that doesn't work. |
-| Jitsi (meet.jit.si), Teams on the web, others | Expected to work. Please report what you find. |
+| Microsoft Teams on the web | All features. Teams blocks the AI models in the page, so CamStudio runs them in its own invisible helper frame; the outline around you may update a little less often than on Meet. Effects slow down if the Teams tab is in the background. |
+| Jitsi (meet.jit.si), others | Expected to work. Please report what you find. |
 | Desktop apps (Zoom app, Teams app) | Not supported. A browser extension only sees browser tabs. |
 
 ---
@@ -375,6 +376,12 @@ Only the first one does anything (the console says so). Remove the duplicate in 
   (such as Meet) block plain script addresses, so `src/inject/trusted-urls.ts` creates one named
   policy, `camstudio`, that vouches only for the extension's own `wasm/` files and its frame-timer
   worker. It is active only while a model loads, and no page-wide default policy is created.
+- Some sites (Microsoft Teams) refuse that policy and also block WebAssembly in the page. There,
+  `src/inject/ai-frame-client.ts` adds one invisible 1x1 frame that belongs to the extension
+  (`src/ai-frame/`), where the site's rules don't apply. The page sends it a small copy of each
+  camera frame; inside it, each model runs in its own worker and sends back the person mask or the
+  hand landmarks about a frame later. The decision is made once per page, and on every other site
+  the models run in the page as before.
 
 ### Where to change things
 
@@ -385,6 +392,8 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 | Which frame is shown (live/frozen/privacy) | `src/inject/pipeline.ts` |
 | Person cutout quality / model | `src/inject/segmenter.ts` |
 | How MediaPipe models are loaded | `src/inject/mp-queue.ts`, `src/inject/trusted-urls.ts` |
+| Which models and model options are used | `src/shared/ai-models.ts` |
+| Running the models on sites that block them (Teams) | `src/inject/ai-frame-client.ts`, `src/ai-frame/*` |
 | Camera + screen-share interception | `src/inject/index.ts` |
 | Screen in camera source and its freeze | `src/inject/screen-source.ts` |
 | Snap and peace sign detection thresholds | `src/inject/gesture.ts` |

@@ -33,9 +33,17 @@ function getPolicy(): ScriptUrlPolicy | null {
       },
     });
   } catch (err) {
-    console.warn('[CamStudio] Could not create a Trusted Types policy; effects may be blocked on this site:', err);
+    console.info("[CamStudio] This site does not allow CamStudio's Trusted Types policy; the AI models will run in CamStudio's helper frame instead:", err);
   }
   return policy;
+}
+
+/**
+ * False when the site has Trusted Types rules that refuse our "camstudio" policy (e.g. Teams only
+ * allows its own list of names), so MediaPipe's script cannot be loaded in the page.
+ */
+export function canVouchForScripts(): boolean {
+  return !(globalThis as { trustedTypes?: unknown }).trustedTypes || getPolicy() !== null;
 }
 
 /** Called once the extension's file address is known (from the bridge). */
