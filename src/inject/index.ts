@@ -17,6 +17,7 @@ import { cameraPersonLayer, cameras, screens } from './registry';
 import { ScreenPipeline } from './screen-pipeline';
 import { screenSource } from './screen-source';
 import { Segmenter } from './segmenter';
+import { setAssetBase } from './trusted-urls';
 
 const INSTALLED = Symbol.for('camstudio.installed');
 
@@ -103,7 +104,7 @@ function install(): void {
     if (!owner) owner = e.data.ext ?? '';
     if ((e.data.ext ?? '') !== owner) return; // ignore a second copy of the extension
     switch (e.data.type) {
-      case 'init': settings = e.data.settings; assetBase = e.data.assetBase; markReady(); syncPreview(); syncMic(); break;
+      case 'init': settings = e.data.settings; assetBase = e.data.assetBase; setAssetBase(assetBase); markReady(); syncPreview(); syncMic(); break;
       case 'settings':
         settings = e.data.settings;
         if (!settings.screenInCamera) screenSource.detach(); // switched off: release the screen
