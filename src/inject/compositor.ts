@@ -176,7 +176,10 @@ export class Compositor {
     p.clearRect(0, 0, this.width, this.height);
     this.drawMirrored(p, video, mirror);
     p.globalCompositeOperation = 'destination-in';
-    p.filter = 'blur(2px)'; // softens the mask edge
+    // Soften the mask edge. The mask is much smaller than the picture, so the softening grows with
+    // the picture size (about 4px at 720p, never below 2px); a fixed 2px left a stepped edge.
+    p.filter = `blur(${Math.max(2, (this.height / 720) * 4).toFixed(1)}px)`;
+    p.imageSmoothingQuality = 'high';
     this.drawMirrored(p, mask, mirror);
     p.filter = 'none';
     p.globalCompositeOperation = 'source-over';

@@ -21,8 +21,13 @@ const MODEL_FILES = ['models/selfie_segmenter_landscape.tflite', 'models/selfie_
  * was only half sure about (often the face in dim or back light) half see-through. Below MASK_LOW
  * counts as background, above MASK_HIGH as fully you, with a smooth ramp between.
  */
-const MASK_LOW = 0.15;
-const MASK_HIGH = 0.55;
+const MASK_LOW = 0.1;
+const MASK_HIGH = 0.5;
+/**
+ * Each frame's mask is blended with the previous one, so edges (hair, head coverings, shoulders)
+ * stop flickering in and out. 0 = no blending; higher = steadier but trails fast movement slightly.
+ */
+const MASK_STEADY = 0.35;
 const firm = (p: number) => {
   const t = Math.min(1, Math.max(0, (p - MASK_LOW) / (MASK_HIGH - MASK_LOW)));
   return t * t * (3 - 2 * t);
@@ -42,6 +47,8 @@ export class Segmenter {
   private modelPath = '';
   private input = document.createElement('canvas');
   private mask = document.createElement('canvas');
+  private steady: Float32Array | null = null; // blended confidence from recent frames
+  private steadyAt = 0;                       // when it was last updated
 
   /** Starts loading in the background; safe to call every frame. */
   ensureLoaded(assetBase: string): void {
@@ -122,9 +129,19 @@ export class Segmenter {
         const raw = masks[masks.length > 1 ? 1 : 0].getAsFloat32Array();
         const ctx = this.mask.getContext('2d')!;
         const img = ctx.createImageData(w, h);
+        // Start fresh on the first frame, after a size change, or after a pause (effect switched off).
+        const now = performance.now();
+        let fresh = 1 - MASK_STEADY;
+        if (!this.steady || this.steady.length !== raw.length || now - this.steadyAt > 500) {
+          this.steady = new Float32Array(raw.length);
+          fresh = 1;
+        }
+        this.steadyAt = now;
+        const steady = this.steady;
         for (let i = 0; i < raw.length; i++) {
           const p = INVERT_MASK ? 1 - raw[i] : raw[i];
-          img.data[i * 4 + 3] = Math.round(firm(p) * 255);
+          steady[i] = steady[i] * (1 - fresh) + p * fresh;
+          img.data[i * 4 + 3] = Math.round(firm(steady[i]) * 255);
         }
         ctx.putImageData(img, 0, 0);
         ok = true;
