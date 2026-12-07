@@ -10,6 +10,23 @@ import { loadOneAtATime } from './mp-queue';
 /** If the background shows instead of you, flip this to true. */
 const INVERT_MASK = false;
 const INPUT_WIDTH = 256; // segmentation runs on a small copy of the frame for speed
+/**
+ * Call cameras are 16:9, so we use the model made for that shape (input 256x144). The square model
+ * squashes a 16:9 frame first, which made faces close to the camera come out patchy. The square
+ * model stays as a fallback in case the landscape file is missing.
+ */
+const MODEL_FILES = ['models/selfie_segmenter_landscape.tflite', 'models/selfie_segmenter.tflite'];
+/**
+ * The model gives "how sure am I that this is you" (0..1). Using that directly made the parts it
+ * was only half sure about (often the face in dim or back light) half see-through. Below MASK_LOW
+ * counts as background, above MASK_HIGH as fully you, with a smooth ramp between.
+ */
+const MASK_LOW = 0.15;
+const MASK_HIGH = 0.55;
+const firm = (p: number) => {
+  const t = Math.min(1, Math.max(0, (p - MASK_LOW) / (MASK_HIGH - MASK_LOW)));
+  return t * t * (3 - 2 * t);
+};
 
 type Status = 'idle' | 'loading' | 'ready' | 'failed';
 type Delegate = 'GPU' | 'CPU';
@@ -37,13 +54,24 @@ export class Segmenter {
 
   private async load(assetBase: string): Promise<void> {
     this.fileset = await FilesetResolver.forVisionTasks(assetBase + 'wasm');
-    this.modelPath = assetBase + 'models/selfie_segmenter.tflite';
+    this.modelPath = await this.pickModel(assetBase);
     try {
       this.model = await this.make('GPU');
     } catch (err) {
       console.warn('[CamStudio] GPU segmentation unavailable, using CPU:', err);
       this.model = await this.make('CPU');
     }
+    console.info(`[CamStudio] Person model ready: ${this.modelPath.split('/').pop()} (${this.delegate})`);
+  }
+
+  /** The first model file that is actually there. */
+  private async pickModel(assetBase: string): Promise<string> {
+    for (const file of MODEL_FILES) {
+      try {
+        if ((await fetch(assetBase + file)).ok) return assetBase + file;
+      } catch { /* try the next one */ }
+    }
+    return assetBase + MODEL_FILES[MODEL_FILES.length - 1];
   }
 
   private async make(delegate: Delegate): Promise<ImageSegmenter> {
@@ -96,7 +124,7 @@ export class Segmenter {
         const img = ctx.createImageData(w, h);
         for (let i = 0; i < raw.length; i++) {
           const p = INVERT_MASK ? 1 - raw[i] : raw[i];
-          img.data[i * 4 + 3] = Math.min(255, Math.max(0, p * 255));
+          img.data[i * 4 + 3] = Math.round(firm(p) * 255);
         }
         ctx.putImageData(img, 0, 0);
         ok = true;
