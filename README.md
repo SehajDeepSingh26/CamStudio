@@ -282,6 +282,11 @@ it is not part of your video.
 - **Blue dot:** information only, for example the background capture countdown,
   *Background captured*, or *Screen in camera* with the **Choose screen** button.
 
+**While you share your screen, the pill hides itself.** If you share a window or your whole screen,
+the call tab can be part of what others see, and the pill would give away that you froze or
+vanished. It comes back when the share ends. Check the popup for the current state meanwhile.
+The same applies while **Screen in camera** is showing a screen.
+
 ---
 
 ## Which sites it works on

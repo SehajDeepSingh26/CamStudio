@@ -3,11 +3,16 @@
  * your camera is frozen or privacy is on, while a background capture counts down, and when
  * "screen in camera" is waiting for you to choose a screen, in which case it carries the button
  * that opens Chrome's picker.
+ *
+ * While a screen is being shared (by the site, or shown in your camera) the pill hides itself, so it
+ * can never appear in what others see and give away that you froze or vanished. The popup still
+ * shows everything. Only the "Choose screen" prompt stays, because nothing else can open the picker.
  */
 import type { Settings } from '../shared/settings';
 
 export interface PageState {
   camera: boolean;
+  sharing: boolean;           // the site is sharing a screen from this tab
   screen: boolean;
   countdown: number;          // seconds left before the background is captured (0 = not capturing)
   capturedAt: number | null;  // Date.now() of the saved background, or null
@@ -46,18 +51,27 @@ function ensureBadge(): BadgeParts {
 
 export function updateBadge(s: Settings, state: PageState, onPick: () => void): void {
   if (window !== window.top) return; // one badge per tab
+  const needsPick = s.enabled && s.screenInCamera && state.camera && !state.screen;
+  if (state.sharing || state.screen) {
+    // A screen is on show: say nothing that others could see, except the prompt to pick a screen.
+    showBadge(needsPick ? ['Screen in camera:'] : [], false, needsPick, onPick);
+    return;
+  }
   const parts: string[] = [];
   if (s.enabled && s.privacy) parts.push('Privacy on');
   if (s.enabled && s.freezeCamera) parts.push('Camera frozen');
   if (s.enabled && s.screenFreeze) parts.push('Screen frozen');
   if (s.enabled && s.snapHidden) parts.push('Camera vanished');
   const alerting = parts.length > 0;
-  const needsPick = s.enabled && s.screenInCamera && state.camera && !state.screen;
   if (needsPick) parts.push('Screen in camera:');
   if (s.enabled && s.showPreview && !state.camera) parts.push('Preview: waiting for your camera on this page');
   if (state.countdown > 0) parts.push(`Capturing background in ${state.countdown}: step out of frame`);
   else if (state.capturedAt && Date.now() - state.capturedAt < CAPTURED_FLASH_MS) parts.push('Background captured');
+  showBadge(parts, alerting, needsPick, onPick);
+}
 
+/** Draws the pill with these messages, or removes it when there is nothing to say. */
+function showBadge(parts: string[], alerting: boolean, needsPick: boolean, onPick: () => void): void {
   if (parts.length === 0) {
     badge?.host.remove();
     badge = null;

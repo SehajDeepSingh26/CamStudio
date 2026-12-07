@@ -47,6 +47,7 @@ function install(): void {
   const postState = () => safely('status report', () =>
     post('state', {
       camera: cameras.size > 0,
+      sharing: screens.size > 0,  // the site is sharing a screen from this page
       screen: screenSource.active,
       countdown: captureCountdown,
       capturedAt: backgroundStore.capturedAt,
@@ -163,7 +164,8 @@ function install(): void {
       await pipeline.start();
       const started = pipeline;
       screens.add(started);
-      started.onStop = () => screens.delete(started);
+      started.onStop = () => { screens.delete(started); postState(); };
+      postState(); // cosmetic; cannot throw
       return started.output;
     } catch (err) {
       console.warn('[CamStudio] Falling back to the original screen share:', err);
