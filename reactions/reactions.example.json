@@ -1,0 +1,20 @@
+{
+  "$schema": "./reactions.schema.json",
+  "reactions": [
+    {
+      "name": "Confetti",
+      "gesture": "thumbs_up",
+      "clip": "examples/confetti.gif",
+      "seconds": 2.5,
+      "placement": "full",
+      "layer": "front"
+    },
+    {
+      "name": "Hearts",
+      "gesture": { "fingers": { "thumb": "up", "index": "up", "middle": "down", "ring": "down", "pinky": "down" } },
+      "clip": "examples/hearts.webp",
+      "placement": "near-hand",
+      "size": 0.35
+    }
+  ]
+}

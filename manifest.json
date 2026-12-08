@@ -47,7 +47,8 @@
       "resources": [
         "wasm/*",
         "models/*",
-        "ai-frame.html"
+        "ai-frame.html",
+        "reactions/*"
       ],
       "matches": [
         "<all_urls>"

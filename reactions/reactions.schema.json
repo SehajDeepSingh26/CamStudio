@@ -1,0 +1,67 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CamStudio reactions",
+  "description": "Your reactions: hold a gesture and an animation plays on your camera. See reactions/README.md.",
+  "type": "object",
+  "required": ["reactions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "reactions": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/reaction" }
+    }
+  },
+  "definitions": {
+    "reaction": {
+      "type": "object",
+      "required": ["name", "gesture", "clip"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Shown in the popup. Must be different for each reaction." },
+        "gesture": {
+          "description": "A ready-made gesture name, or your own finger rule.",
+          "oneOf": [{ "$ref": "#/definitions/preset" }, { "$ref": "#/definitions/rule" }]
+        },
+        "clip": { "type": "string", "pattern": "\\.(gif|webp|png|apng)$", "description": "Your animation (GIF, animated WebP or APNG), relative to the reactions folder." },
+        "seconds": { "type": "number", "minimum": 0.5, "maximum": 10, "description": "How long it shows. Leave out to play the animation once." },
+        "placement": {
+          "enum": ["full", "center", "top-left", "top-right", "bottom-left", "bottom-right", "near-hand"],
+          "default": "full",
+          "description": "Where it appears. near-hand follows your hand."
+        },
+        "layer": { "enum": ["front", "behind"], "default": "front", "description": "front: over you. behind: you stay in front of it." },
+        "size": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Width as a fraction of the picture (not used for full)." },
+        "holdSeconds": { "type": "number", "minimum": 0.2, "maximum": 3, "default": 0.5, "description": "How long to hold the gesture before it plays." }
+      }
+    },
+    "preset": {
+      "enum": ["thumbs_up", "thumbs_down", "open_palm", "fist", "point_up", "rock", "call_me", "ok"],
+      "description": "thumbs_up, thumbs_down, open_palm, fist, point_up, rock (index + pinky), call_me (thumb + pinky), ok (thumb and index touching)"
+    },
+    "rule": {
+      "type": "object",
+      "required": ["fingers"],
+      "additionalProperties": false,
+      "properties": {
+        "fingers": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Each finger: up (stretched out), down (folded) or any. Missing fingers count as any.",
+          "properties": {
+            "thumb": { "$ref": "#/definitions/want" },
+            "index": { "$ref": "#/definitions/want" },
+            "middle": { "$ref": "#/definitions/want" },
+            "ring": { "$ref": "#/definitions/want" },
+            "pinky": { "$ref": "#/definitions/want" }
+          }
+        },
+        "thumbPoints": { "enum": ["up", "down"], "description": "Which way the thumb points." },
+        "touching": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": { "enum": ["thumb", "index", "middle", "ring", "pinky"] },
+          "description": "Two fingertips that touch, e.g. [\"thumb\", \"index\"]."
+        }
+      }
+    },
+    "want": { "enum": ["up", "down", "any"] }
+  }
+}
