@@ -27,6 +27,7 @@ is needed.
   - [Screen in camera](#screen-in-camera)
   - [Snap to vanish, peace sign to return](#snap-to-vanish-peace-sign-to-return)
   - [Capture background](#capture-background)
+  - [Reactions: your own gesture + animation](#reactions-your-own-gesture--animation)
   - [Privacy screen style](#privacy-screen-style)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [The pill on the page](#the-pill-on-the-page)
@@ -52,6 +53,7 @@ is needed.
 | Screen in camera | Your camera feed becomes a screen, with you in the corner |
 | Snap to vanish | Snap your fingers to crumble away; show a peace sign to come back |
 | Capture background | Save a picture of your empty room so vanishing looks real |
+| Reactions | Make a gesture and your own GIF/animation plays on your video |
 
 ---
 
@@ -242,6 +244,21 @@ it looks like you simply left.
 The picture stays **in memory only** for **10 minutes** and is deleted when your camera stops.
 It is never saved to disk or uploaded. The popup shows how many minutes are left.
 
+### Reactions: your own gesture + animation
+
+**Popup:** Reactions (one switch per reaction)
+
+Hold a gesture on camera and a short animation plays on your video for everyone to see: confetti
+for a thumbs up, hearts floating from your hand, anything you like.
+
+- You choose the gesture (a ready-made one such as thumbs up, rock or OK, or your own finger rule)
+  and the animation (GIF, animated WebP or APNG), where it appears, and whether it is in front of
+  you or behind you.
+- You set them up in `reactions/reactions.json` in your copy of CamStudio, then build and reload.
+  Two examples are included. **[The reactions guide](reactions/README.md)** explains every option.
+- All reactions start switched off. Hold the gesture for half a second to play one.
+- They don't play while you are vanished, frozen or in privacy mode.
+
 ### Privacy screen style
 
 **Choice:** Heavy blur · Black
@@ -344,6 +361,7 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 | `npm run dev` | Rebuild on every save (then click reload on the extension card and reload the call tab) |
 | `npm run typecheck` | Check TypeScript types without building |
 | `npm run setup` | Re-copy wasm files and re-download missing models |
+| `npm run reactions:check` | Check `reactions/reactions.json` without building |
 
 ### How it works
 
@@ -358,7 +376,8 @@ Only the first one does anything (the console says so). Remove the duplicate in 
    ├─ Segmenter             MediaPipe: where are you in the picture
    ├─ SnapDetector          MediaPipe: hand landmarks → snap / peace sign
    ├─ Compositor            paints mirror, background, tile, privacy
-   └─ SnapEffect            dust / fade animation
+   ├─ SnapEffect            dust / fade animation
+   └─ Reactions             hand landmarks → your gesture → your animation on top
             │
             ▼
  canvas.captureStream()     the website receives this stream instead of the camera
@@ -381,6 +400,12 @@ Only the first one does anything (the console says so). Remove the duplicate in 
   camera frame; inside it, each model runs in its own worker and sends back the person mask or the
   hand landmarks about a frame later. The decision is made once per page, and on every other site
   the models run in the page as before.
+- Reactions are set up in `reactions/reactions.json` (ignored by git, so personal files never
+  conflict with updates). At build time `scripts/reactions.mjs` checks it and writes a cleaned-up
+  copy plus the animations to `dist/reactions/`. In the page, the hand tracker passes every reading
+  to `src/inject/reactions.ts`, which matches it against the rules (`src/inject/reaction-rules.ts`)
+  and draws the animation, decoded frame by frame with `ImageDecoder` (video files would be
+  blocked on Meet and Teams).
 
 ### Where to change things
 
@@ -396,6 +421,9 @@ Only the first one does anything (the console says so). Remove the duplicate in 
 | Camera + screen-share interception | `src/inject/index.ts` |
 | Screen in camera source and its freeze | `src/inject/screen-source.ts` |
 | Snap and peace sign detection thresholds | `src/inject/gesture.ts` |
+| Reaction gestures: presets, thresholds, hold timing | `src/shared/gesture-presets.json`, `src/inject/reaction-rules.ts` |
+| Reaction drawing (placement, front/behind, fades) | `src/inject/reactions.ts` |
+| Checking and bundling `reactions.json` | `scripts/reactions.mjs`, `reactions/reactions.schema.json` |
 | Vanish / return animation | `src/inject/snap-effect.ts` |
 | Saved room background | `src/inject/background-capture.ts` |
 | On-page preview window (and Float) | `src/inject/preview.ts` |
