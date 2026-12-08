@@ -3,6 +3,7 @@
  * the hotkeys and the page always agree. Also resizes uploaded background images before saving,
  * and drives the "Capture background" button (the picture itself lives in the call tab's memory).
  */
+import type { ReactionsFile } from '../shared/reactions';
 import { BACKGROUND_TTL_MS, loadSettings, saveSettings, STORAGE_KEY, type Settings } from '../shared/settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -41,6 +42,8 @@ function render(): void {
   $('imageRow').hidden = s.bgMode !== 'image';
   $('scaleRow').hidden = s.layout === 'full';
   $('screenScaleRow').hidden = s.screenLayout === 'none';
+  document.querySelectorAll<HTMLInputElement>('input[data-reaction]').forEach((box) =>
+    (box.checked = !!s.reactionsOn?.[box.dataset.reaction!]));
   const thumb = $<HTMLImageElement>('bgThumb');
   thumb.hidden = !s.bgImage;
   if (s.bgImage) thumb.src = s.bgImage;
@@ -62,6 +65,40 @@ function shrinkImage(file: File): Promise<string> {
     img.onerror = reject;
     img.src = URL.createObjectURL(file);
   });
+}
+
+// --- reactions ------------------------------------------------------------------------------
+
+/** Lists the reactions bundled at build time (reactions/reactions.json), each with a switch. */
+async function renderReactions(): Promise<void> {
+  let list: ReactionsFile['reactions'] = [];
+  try {
+    list = ((await (await fetch('reactions/reactions.json')).json()) as ReactionsFile).reactions ?? [];
+  } catch { /* none bundled */ }
+  const box = $('reactionList');
+  box.replaceChildren(...list.map((r) => {
+    const row = document.createElement('label');
+    row.className = 'row';
+    const name = document.createElement('span');
+    name.className = 'reaction-name';
+    const hint = document.createElement('small');
+    hint.textContent = r.gestureLabel;
+    hint.title = r.gestureLabel;
+    name.append(r.name, hint);
+    const sw = document.createElement('span');
+    sw.className = 'switch';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.dataset.reaction = r.id;
+    input.checked = !!s.reactionsOn?.[r.id];
+    input.onchange = () => update({ reactionsOn: { ...s.reactionsOn, [r.id]: input.checked } });
+    sw.append(input, document.createElement('span'));
+    row.append(name, sw);
+    return row;
+  }));
+  $('reactionHint').textContent = list.length
+    ? 'Hold the gesture for a moment. Add your own in reactions/reactions.json.'
+    : 'No reactions yet. Add your own in reactions/reactions.json.';
 }
 
 // --- capture background ---------------------------------------------------------------------
@@ -119,6 +156,7 @@ async function init(): Promise<void> {
   s = await loadSettings();
   render();
   renderShortcuts().catch(() => {}); // the default labels in popup.html stay if this fails
+  renderReactions().catch(() => {});
 
   $<HTMLInputElement>('enabled').onchange = (e) => update({ enabled: (e.target as HTMLInputElement).checked });
   $<HTMLInputElement>('mirror').onchange = (e) => update({ mirror: (e.target as HTMLInputElement).checked });
