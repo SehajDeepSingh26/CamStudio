@@ -75,6 +75,9 @@ export class SnapDetector {
   private inFrame = false;       // the hand model runs in the helper frame, not here
   private frameResults: AiResult[] = []; // answers from the helper frame not judged yet, oldest first
 
+  /** Every hand reading (null = no hand), for reactions. `t` is when the frame was taken. */
+  onHand: ((lm: Landmark[] | null, w: number, h: number, t: number) => void) | null = null;
+
   private log(level: 'info' | 'warn', message: string, detail?: unknown): void {
     console[level](message, detail ?? '');
   }
@@ -90,7 +93,7 @@ export class SnapDetector {
       return;
     }
     this.status = 'loading';
-    this.log('info', '[CamStudio] Snap tracking: loading hand model');
+    this.log('info', '[CamStudio] Hand tracking: loading hand model');
     whereToRunAi()
       .then((where) => (where === 'frame' ? this.loadInFrame(assetBase) : loadOneAtATime(() => this.load(assetBase))))
       .then(() => (this.status = 'ready'))
@@ -110,7 +113,7 @@ export class SnapDetector {
         this.log('warn', "[CamStudio] Hand tracking stopped (helper frame):", err);
       });
     this.inFrame = true;
-    this.log('info', `[CamStudio] Snap tracking: hand model ready (${info.delegate}, in CamStudio's helper frame)`);
+    this.log('info', `[CamStudio] Hand tracking: hand model ready (${info.delegate}, in CamStudio's helper frame)`);
   }
 
   private async load(assetBase: string): Promise<void> {
@@ -122,11 +125,11 @@ export class SnapDetector {
       });
     try {
       this.model = await make('GPU');
-      this.log('info', '[CamStudio] Snap tracking: hand model ready (GPU)');
+      this.log('info', '[CamStudio] Hand tracking: hand model ready (GPU)');
     } catch (err) {
       this.log('warn', '[CamStudio] GPU hand tracking unavailable, using CPU:', err);
       this.model = await make('CPU');
-      this.log('info', '[CamStudio] Snap tracking: hand model ready (CPU)');
+      this.log('info', '[CamStudio] Hand tracking: hand model ready (CPU)');
     }
   }
 
@@ -139,11 +142,12 @@ export class SnapDetector {
 
   /**
    * Feed the camera picture. While you are visible it listens for a snap, while hidden for a peace
-   * sign. Returns what it recognised on this frame, or null.
+   * sign. Returns what it recognised on this frame, or null. With `snap` false the hand is still
+   * tracked (and passed to onHand, for reactions) but snap and peace sign are not listened for.
    */
-  update(video: HTMLVideoElement, now: number, hidden = false): GestureHit | null {
+  update(video: HTMLVideoElement, now: number, hidden = false, snap = true): GestureHit | null {
     if (this.status !== 'ready' || (!this.model && !this.inFrame) || !video.videoWidth) return null;
-    if (this.inFrame) return this.updateFromFrame(video, now, hidden);
+    if (this.inFrame) return this.updateFromFrame(video, now, hidden, snap);
     if (now < this.cooldownUntil || now - this.lastRun < DETECT_EVERY_MS) return null;
     this.lastRun = now;
 
@@ -157,11 +161,13 @@ export class SnapDetector {
       this.log('warn', '[CamStudio] Hand tracking stopped:', err);
       return null;
     }
+    this.onHand?.(hand ?? null, w, h, now);
+    if (!snap) return null;
     return this.judge(hand ? this.measure(hand, w, h) : null, now, hidden);
   }
 
   /** Helper-frame version: send this frame, and judge the last answer by the time its frame was taken. */
-  private updateFromFrame(video: HTMLVideoElement, now: number, hidden: boolean): GestureHit | null {
+  private updateFromFrame(video: HTMLVideoElement, now: number, hidden: boolean, snap: boolean): GestureHit | null {
     if (now >= this.cooldownUntil && now - this.lastRun >= DETECT_EVERY_MS) {
       this.drawInput(video);
       if (sendToFrame('hand', this.input, now)) this.lastRun = now;
@@ -170,6 +176,8 @@ export class SnapDetector {
     for (const r of results) {
       // An answer already on its way when a gesture fired belongs to the cooldown: ignore it.
       if (r.t < this.cooldownUntil) continue;
+      this.onHand?.(r.hand ?? null, r.w, r.h, r.t);
+      if (!snap) continue;
       const hit = this.judge(r.hand ? this.measure(r.hand, r.w, r.h) : null, r.t, hidden);
       if (hit) return hit;
     }
