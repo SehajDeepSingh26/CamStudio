@@ -249,13 +249,18 @@ It is never saved to disk or uploaded. The popup shows how many minutes are left
 **Popup:** Reactions (one switch per reaction)
 
 Hold a gesture on camera and a short animation plays on your video for everyone to see: confetti
-for a thumbs up, hearts floating from your hand, anything you like.
+for a thumbs up, hearts from an "I love you" sign, a fireball on your open palm that explodes when you
+close your fist, anything you like.
 
-- You choose the gesture (a ready-made one such as thumbs up, rock or OK, or your own finger rule)
-  and the animation (GIF, animated WebP or APNG), where it appears, and whether it is in front of
-  you or behind you.
+- You choose the gesture (a ready-made one such as thumbs up, "I love you", OK or a wave, or your own finger
+  rule) and the animation (GIF, animated WebP or APNG), where it appears, and whether it is in front
+  of you or behind you.
+- An animation can last as long as you hold the gesture, and a reaction can be a two-step combo
+  (one gesture, then another).
+- Instead of an animation, a reaction can show a text sticker ("BRB") or be a laser pointer or air
+  pen that follows your fingertip.
 - You set them up in `reactions/reactions.json` in your copy of CamStudio, then build and reload.
-  Two examples are included. **[The reactions guide](reactions/README.md)** explains every option.
+  Three examples are included. **[The reactions guide](reactions/README.md)** explains every option.
 - All reactions start switched off. Hold the gesture for half a second to play one.
 - They don't play while you are vanished, frozen or in privacy mode.
 

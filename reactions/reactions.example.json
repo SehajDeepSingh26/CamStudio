@@ -11,10 +11,19 @@
     },
     {
       "name": "Hearts",
-      "gesture": { "fingers": { "thumb": "up", "index": "up", "middle": "down", "ring": "down", "pinky": "down" } },
+      "gesture": "love_you",
       "clip": "examples/hearts.webp",
       "placement": "near-hand",
       "size": 0.35
+    },
+    {
+      "name": "Fireball",
+      "gesture": "open_palm",
+      "clip": "examples/fireball.webp",
+      "seconds": "hold",
+      "placement": "near-hand",
+      "size": 0.3,
+      "then": { "gesture": "fist", "clip": "examples/boom.webp", "placement": "full" }
     }
   ]
 }
