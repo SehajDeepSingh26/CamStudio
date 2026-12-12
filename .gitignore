@@ -2,3 +2,11 @@ node_modules
 dist
 public/wasm
 public/models
+
+# Your own reactions stay out of git, so pulling updates never conflicts with them.
+# Only the guide, the example and the editor schema are shared. See reactions/README.md.
+reactions/*
+!reactions/README.md
+!reactions/reactions.example.json
+!reactions/reactions.schema.json
+!reactions/examples/

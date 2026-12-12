@@ -2,6 +2,7 @@
 // Content scripts must be classic (non-module) scripts, so each entry is built as its own IIFE bundle.
 import { build, context } from 'esbuild';
 import { cp, mkdir, rm } from 'node:fs/promises';
+import { bundleReactions, report } from './reactions.mjs';
 
 const watch = process.argv.includes('--watch');
 
@@ -31,6 +32,9 @@ await cp('src/popup/popup.html', 'dist/popup.html');
 await cp('src/popup/popup.css', 'dist/popup.css');
 await cp('src/ai-frame/ai-frame.html', 'dist/ai-frame.html');
 await cp('public', 'dist', { recursive: true });
+
+// Your reactions (reactions/reactions.json, or the example if you have none): checked, then bundled.
+if (!report(await bundleReactions({ outDir: 'dist/reactions' }))) process.exit(1);
 
 if (watch) {
   const ctx = await context(options);

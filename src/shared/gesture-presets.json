@@ -1,0 +1,46 @@
+{
+  "thumbs_up": {
+    "label": "Thumbs up",
+    "fingers": { "thumb": "up", "index": "down", "middle": "down", "ring": "down", "pinky": "down" },
+    "thumbPoints": "up"
+  },
+  "thumbs_down": {
+    "label": "Thumbs down",
+    "fingers": { "thumb": "up", "index": "down", "middle": "down", "ring": "down", "pinky": "down" },
+    "thumbPoints": "down"
+  },
+  "open_palm": {
+    "label": "Open palm",
+    "fingers": { "thumb": "up", "index": "up", "middle": "up", "ring": "up", "pinky": "up" }
+  },
+  "fist": {
+    "label": "Fist",
+    "fingers": { "thumb": "any", "index": "down", "middle": "down", "ring": "down", "pinky": "down" }
+  },
+  "point_up": {
+    "label": "Point up",
+    "fingers": { "thumb": "any", "index": "up", "middle": "down", "ring": "down", "pinky": "down" }
+  },
+  "rock": {
+    "label": "Rock on",
+    "fingers": { "thumb": "any", "index": "up", "middle": "down", "ring": "down", "pinky": "up" }
+  },
+  "call_me": {
+    "label": "Call me",
+    "fingers": { "thumb": "up", "index": "down", "middle": "down", "ring": "down", "pinky": "up" }
+  },
+  "ok": {
+    "label": "OK",
+    "fingers": { "thumb": "any", "index": "any", "middle": "up", "ring": "up", "pinky": "up" },
+    "touching": ["thumb", "index"]
+  },
+  "love_you": {
+    "label": "I love you",
+    "fingers": { "thumb": "up", "index": "up", "middle": "down", "ring": "down", "pinky": "up" }
+  },
+  "wave": {
+    "label": "Wave",
+    "fingers": { "thumb": "any", "index": "any", "middle": "any", "ring": "any", "pinky": "any" },
+    "motion": "wave"
+  }
+}

@@ -7,6 +7,7 @@
 import { DEFAULT_SETTINGS, loadSettings, patchSettings, STORAGE_KEY, type Settings } from '../shared/settings';
 import { SnapDetector } from '../inject/gesture';
 import { Pipeline } from '../inject/pipeline';
+import { Reactions } from '../inject/reactions';
 import { cameraPersonLayer, cameras, screens } from '../inject/registry';
 import { ScreenPipeline } from '../inject/screen-pipeline';
 import { screenSource } from '../inject/screen-source';
@@ -20,6 +21,8 @@ let settings: Settings = { ...DEFAULT_SETTINGS };
 const segmenter = new Segmenter();
 const gestures = new SnapDetector();
 const assetBase = chrome.runtime.getURL('');
+const reactions = new Reactions(() => settings, () => assetBase);
+gestures.onHand = (lm, w, h, t) => reactions.onHand(lm, w, h, t);
 let sharePipeline: ScreenPipeline | null = null;
 
 /** Shows a message; errors stay visible for a while instead of being replaced by the live status line. */
@@ -44,7 +47,7 @@ async function startCamera(): Promise<void> {
       }).catch((err) => {
         console.warn('[CamStudio] Snap toggle could not be saved:', err);
       });
-    });
+    }, reactions);
     await cam.start();
     cameras.add(cam);
     cam.onStop = () => cameras.delete(cam);

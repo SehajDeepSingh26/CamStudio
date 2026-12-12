@@ -35,6 +35,7 @@ export interface Settings {
   snapHidden: boolean;           // your camera feed is currently "snapped away"
   snapStyle: SnapStyle;          // how you disappear: crumble into dust, or a plain fade
   awayMuteMic: boolean;          // Away Mode: your mic is silent while you are vanished
+  reactionsOn: Record<string, boolean>; // which reactions (by id, from reactions.json) are switched on
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -58,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   snapHidden: false,
   snapStyle: 'dust',
   awayMuteMic: true,
+  reactionsOn: {},                     // every reaction starts switched off
 };
 
 export const STORAGE_KEY = 'camstudio.settings';

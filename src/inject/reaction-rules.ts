@@ -1,0 +1,352 @@
+/**
+ * The gesture side of reactions, kept free of browser APIs so it can be tested on its own.
+ *
+ *   measureHand()   turns MediaPipe's 21 hand points into a simple shape: which fingers are up,
+ *                   which way the thumb points, how far apart the fingertips are.
+ *   matches()       checks a shape against a rule from reactions.json (or a ready-made preset).
+ *   ReactionTrigger decides when a reaction fires: the gesture must be held for a moment, the
+ *                   most specific matching rule wins, and the same reaction will not fire again
+ *                   until you have let go of the gesture.
+ *   ComboWatch      listens for a combo's second gesture (e.g. fist after open palm), which only
+ *                   has to be held briefly because it is a quick move.
+ *   WaveTracker     spots a wave: an open hand swinging left, right, left.
+ *
+ * All distances are measured relative to the size of the hand, so it works near or far from the
+ * camera, and in 3D (MediaPipe also estimates depth), so a finger pointing at the camera still
+ * counts as stretched out rather than looking short and "folded". The numbers below are the first
+ * thing to adjust if a gesture is hard to make.
+ */
+import type { Finger, GestureRule, ReactionStep } from '../shared/reactions';
+
+// --- tuning ------------------------------------------------------------------------------
+const FINGER_UP = 1.3;        // fingertip this much farther from the wrist than its middle joint = stretched out
+const FINGER_DOWN = 1.05;     // no farther than this = folded
+const CURLED = 0.6;           // or: fingertip this close to the middle of the palm (in hand sizes) = folded.
+const TIP_IN = 1.0;           // or: fingertip closer to the wrist than this times its own knuckle = folded.
+                              // In a fist the tips are hidden in the palm and the tracker has to guess the
+                              // joints; these two only use the tip and the knuckles, which it sees well.
+const THUMB_OUT = 0.55;       // thumb tip this far from the index knuckle (in hand sizes) = thumb out
+const THUMB_IN = 0.42;        // closer than this = thumb tucked in
+const THUMB_POINTS = 0.45;    // thumb tip this far above / below its knuckle = pointing up / down
+const TOUCH = 0.3;            // finger ends closer than this (in hand sizes) = touching
+const TOUCH_OUT = 1.0;        // ...and they must meet at least this far from the wrist (in index-knuckle
+                              // distances), so a thumb tucked over the fingers of a fist doesn't count
+const SNAP_GAP = 0.55;        // thumb tip this close to the middle fingertip = a snap may be starting
+const GRACE_MS = 150;         // the gesture may drop out for a frame or two without restarting the hold
+const LET_GO_MS = 300;        // a reaction plays again only after its gesture was gone this long
+const WAVE_SWING = 0.35;      // a wave's swing: the palm moves at least this far (in hand sizes)...
+const WAVE_SWINGS = 3;        // ...this many times, changing direction (left, right, left)...
+const WAVE_WINDOW_MS = 1600;  // ...within this long
+const WAVE_LOST_MS = 300;     // the hand may blur out of tracking this long mid-wave
+const WAVE_QUIET_MS = 1500;   // after a wave, the next one counts only after this long
+const COOLDOWN_MS = 1000;     // quiet time after a reaction finishes
+// -------------------------------------------------------------------------------------------
+
+export interface Point { x: number; y: number; z?: number }
+
+export type FingerState = 'up' | 'down' | 'unclear';
+
+export interface HandShape {
+  fingers: Record<Finger, FingerState>;
+  why: Record<Finger, string>;              // the numbers behind each finger, for the console
+  thumbPoints: 'up' | 'down' | 'side';
+  tipGap: (a: Finger, b: Finger) => number; // distance between two fingertips, in hand sizes
+  touch: (a: Finger, b: Finger) => { gap: number; out: number }; // see touchOf() below
+  center: Point;                            // middle of the palm, 0..1 in the camera picture
+  span: { x: number; y: number };           // the hand's size as a fraction of the picture's width / height
+}
+
+const TIP: Record<Finger, number> = { thumb: 4, index: 8, middle: 12, ring: 16, pinky: 20 };
+const MIDDLE_JOINT: Record<Exclude<Finger, 'thumb'>, number> = { index: 6, middle: 10, ring: 14, pinky: 18 };
+const KNUCKLE: Record<Exclude<Finger, 'thumb'>, number> = { index: 5, middle: 9, ring: 13, pinky: 17 };
+// The last two bones of each finger, as pairs of points: where crossed or touching fingers meet.
+const END_BONES: Record<Finger, [number, number][]> = {
+  thumb: [[2, 3], [3, 4]], index: [[6, 7], [7, 8]], middle: [[10, 11], [11, 12]], ring: [[14, 15], [15, 16]], pinky: [[18, 19], [19, 20]],
+};
+
+/** Reads the shape of one hand. `w` and `h` are the picture size the points were measured on. */
+export function measureHand(lm: Point[], w: number, h: number): HandShape {
+  // Points in pixels; z (depth) uses about the same scale as x, so it is multiplied by the width too.
+  const P = (i: number): [number, number, number] => [lm[i].x * w, lm[i].y * h, (lm[i].z ?? 0) * w];
+  const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const d = (a: number, b: number) => dist(P(a), P(b));
+  const size = Math.max(1e-3, d(0, 9)); // wrist to middle-finger knuckle
+
+  const palm = [0, 5, 9, 13, 17];
+  const avg = (k: 'x' | 'y' | 'z') => palm.reduce((s, i) => s + (lm[i][k] ?? 0), 0) / palm.length;
+  const pc = { x: avg('x'), y: avg('y'), z: avg('z') }; // middle of the palm
+  const toPalm = (i: number) => Math.hypot((lm[i].x - pc.x) * w, (lm[i].y - pc.y) * h, ((lm[i].z ?? 0) - pc.z) * w) / size;
+
+  const why = {} as Record<Finger, string>;
+  const finger = (f: Exclude<Finger, 'thumb'>): FingerState => {
+    const reach = d(0, TIP[f]) / Math.max(1e-3, d(0, MIDDLE_JOINT[f]));
+    const palmGap = toPalm(TIP[f]);
+    const tipIn = d(0, TIP[f]) / Math.max(1e-3, d(0, KNUCKLE[f]));
+    why[f] = `joints ${reach.toFixed(2)}, palm ${palmGap.toFixed(2)}, knuckle ${tipIn.toFixed(2)}`;
+    if (reach > FINGER_UP) return 'up';
+    return reach < FINGER_DOWN || palmGap < CURLED || tipIn < TIP_IN ? 'down' : 'unclear';
+  };
+  const thumbOut = d(4, 5) / size;
+  why.thumb = `out ${thumbOut.toFixed(2)}`;
+  const thumbRise = ((lm[2].y - lm[4].y) * h) / size; // > 0 = tip above its knuckle (y grows downward)
+
+  const fingers: Record<Finger, FingerState> = {
+    thumb: thumbOut > THUMB_OUT ? 'up' : thumbOut < THUMB_IN ? 'down' : 'unclear',
+    index: finger('index'),
+    middle: finger('middle'),
+    ring: finger('ring'),
+    pinky: finger('pinky'),
+  };
+
+  /** Closest point on bone a-b to point p, and the distance. */
+  const toBone = (p: number[], a: number, b: number) => {
+    const A = P(a), B = P(b);
+    const ab = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+    const len2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1e-6;
+    const k = Math.max(0, Math.min(1, ((p[0] - A[0]) * ab[0] + (p[1] - A[1]) * ab[1] + (p[2] - A[2]) * ab[2]) / len2));
+    const q = [A[0] + ab[0] * k, A[1] + ab[1] * k, A[2] + ab[2] * k];
+    return { q, gap: dist(p, q) };
+  };
+  return {
+    fingers,
+    why,
+    thumbPoints: thumbRise > THUMB_POINTS ? 'up' : thumbRise < -THUMB_POINTS ? 'down' : 'side',
+    tipGap: (a, b) => d(TIP[a], TIP[b]) / size,
+    // How two fingers touch: `gap` is the closest distance from either fingertip to the other
+    // finger's last two bones (so crossed or overlapping fingers count wherever they meet), in hand sizes; `out` is how far from the wrist they meet, compared with the index
+    // knuckle (below 1 = inside the hand, like a thumb tucked over the fingers of a fist).
+    touch: (a, b) => {
+      let best = { gap: Infinity, at: [0, 0, 0] as number[] };
+      for (const [from, other] of [[a, b], [b, a]] as [Finger, Finger][]) {
+        const tip = P(TIP[from]);
+        for (const [j, k] of END_BONES[other]) {
+          const { q, gap } = toBone(tip, j, k);
+          if (gap < best.gap) best = { gap, at: [(tip[0] + q[0]) / 2, (tip[1] + q[1]) / 2, (tip[2] + q[2]) / 2] };
+        }
+      }
+      return { gap: best.gap / size, out: dist(best.at, P(0)) / Math.max(1e-3, d(0, 5)) };
+    },
+    center: { x: pc.x, y: pc.y },
+    span: { x: size / w, y: size / h },
+  };
+}
+
+/**
+ * True when the thumb is out and its tip is at the middle fingertip: how a finger snap starts.
+ * Seen from the side, a cocked snap looks just like a thumbs up, so with the snap on, reactions
+ * wait. Not a snap: a thumb tucked over the folded fingers (a fist, or pointing with the thumb
+ * holding the middle finger down), or a thumb nearer the index finger than the middle one (a
+ * OK sign). The snap detector uses the same "nearer the middle" test.
+ */
+export function snapStarting(shape: HandShape): boolean {
+  const middle = shape.tipGap('thumb', 'middle');
+  return shape.fingers.thumb !== 'down' && middle < SNAP_GAP && middle < shape.tipGap('thumb', 'index') * 0.9;
+}
+
+/** The hand in words, for the console: "thumb up, index down, ... (thumb points up)". */
+export function describeShape(shape: HandShape): string {
+  const f = shape.fingers;
+  const t = shape.touch('thumb', 'index');
+  const touching = t.gap < TOUCH && t.out > TOUCH_OUT ? 'thumb + index touching'
+    : t.gap < TOUCH ? 'thumb + index touch inside the hand (not counted)' : 'thumb + index apart';
+  // For fingers it can't call, add the numbers, so a misread finger can be tuned.
+  const one = (k: Finger) => (f[k] === 'unclear' ? `${k} unclear [${shape.why[k]}]` : `${k} ${f[k]}`);
+  return `${(['thumb', 'index', 'middle', 'ring', 'pinky'] as Finger[]).map(one).join(', ')} `
+    + `(thumb points ${shape.thumbPoints}; ${touching} [gap ${t.gap.toFixed(2)}, out ${t.out.toFixed(2)}])`;
+}
+
+/** Does this hand shape satisfy the rule? */
+export function matches(rule: GestureRule, shape: HandShape): boolean {
+  if (rule.motion) return false; // a moving gesture is never a still shape (see WaveTracker)
+  for (const [f, want] of Object.entries(rule.fingers) as [Finger, string][]) {
+    if (want !== 'any' && shape.fingers[f] !== want) return false;
+  }
+  if (rule.thumbPoints && shape.thumbPoints !== rule.thumbPoints) return false;
+  if (rule.touching) {
+    const t = shape.touch(rule.touching[0], rule.touching[1]);
+    if (t.gap >= TOUCH || t.out <= TOUCH_OUT) return false;
+  }
+  return true;
+}
+
+/**
+ * How much a rule asks for. When two rules match, the stricter one wins (thumbs up beats fist).
+ * Touching fingertips are the clearest sign of all, so a rule that asks for them always beats one
+ * that doesn't: an OK sign can also match a looser rule, and then the OK sign should win.
+ */
+export function specificity(rule: GestureRule): number {
+  return Object.values(rule.fingers).filter((w) => w !== 'any').length
+    + (rule.thumbPoints ? 1 : 0)
+    + (rule.touching ? 10 : 0);
+}
+
+/** Decides when a reaction fires. Feed it one hand reading at a time. */
+export class ReactionTrigger {
+  private holding: { id: string; since: number; lastSeen: number } | null = null;
+  private mustRelease = new Map<string, number>(); // fired, still held: id -> last seen. Waits for a let-go
+  private cooldownUntil = 0;
+
+  constructor(private log: (msg: string) => void = (m) => console.info(m)) {}
+
+  /**
+   * `shape` is null when no hand is in view. `t` is when the frame was taken (ms).
+   * Returns the reaction to play now, or null.
+   */
+  feed<T extends ReactionStep>(shape: HandShape | null, t: number, reactions: T[], steady = true): T | null {
+    let best: T | null = null;
+    if (shape) {
+      for (const r of reactions) {
+        if (matches(r.rule, shape) && (!best || specificity(r.rule) > specificity(best.rule))) best = r;
+      }
+    }
+    for (const [id, last] of this.mustRelease) {
+      if (best?.id === id) this.mustRelease.set(id, t);
+      else if (t - last > LET_GO_MS) this.mustRelease.delete(id); // a real let-go, not a flicker
+    }
+
+    if (!best || this.mustRelease.has(best.id)) {
+      if (this.holding && t - this.holding.lastSeen > GRACE_MS) this.holding = null;
+      return null;
+    }
+    // A gesture counts only while the hand is held fairly still: a moving hand is on its way
+    // somewhere (or waving), and an open palm passing by shouldn't start the fireball.
+    if (!steady) { this.holding = null; return null; }
+    if (!this.holding || this.holding.id !== best.id) {
+      this.holding = { id: best.id, since: t, lastSeen: t };
+      this.log(`[CamStudio] Reaction "${best.name}": ${best.gestureLabel} seen, keep holding`);
+      return null;
+    }
+    this.holding.lastSeen = t;
+    if (t - this.holding.since < best.holdMs || t < this.cooldownUntil) return null;
+
+    this.holding = null;
+    this.mustRelease.set(best.id, t);
+    this.log(`[CamStudio] Reaction "${best.name}" triggered`);
+    return best;
+  }
+
+  /** Call when a reaction finishes playing (at time `t`), to start the quiet period. */
+  finished(t: number): void {
+    this.cooldownUntil = t + COOLDOWN_MS;
+    // Still holding the gesture when it ends (e.g. a "hold" reaction reached its limit)? Count the
+    // let-go from now, so it doesn't play again until you really let go.
+    for (const [id, last] of this.mustRelease) this.mustRelease.set(id, Math.max(last, t));
+  }
+
+  /** True once the quiet time after the last reaction is over. */
+  canStart(t: number): boolean {
+    return t >= this.cooldownUntil;
+  }
+
+  /** Forget a half-held gesture (e.g. while frozen or hidden). */
+  reset(): void {
+    this.holding = null;
+  }
+
+  /** Forget everything about the hand so far, including gestures waiting for a let-go. */
+  forget(): void {
+    this.holding = null;
+    this.mustRelease.clear();
+  }
+}
+
+/**
+ * Listens for a combo's second gesture. It is armed when the first animation starts, stays armed
+ * while it plays, and for `withinMs` after it ends. The gesture only has to be held for its own
+ * (short) hold time, because closing your hand into a fist is a quick move.
+ */
+export class ComboWatch<T extends ReactionStep & { withinMs: number }> {
+  private next: T | null = null;
+  private until = Infinity;
+  private since = -1;      // when the gesture was first seen (-1 = not seen)
+  private lastSeen = 0;
+
+  constructor(private log: (msg: string) => void = (m) => console.info(m)) {}
+
+  get armed(): boolean {
+    return this.next !== null;
+  }
+
+  /** The first animation started: listen for `next` until told otherwise. */
+  arm(next: T): void {
+    this.next = next;
+    this.until = Infinity;
+    this.since = -1;
+  }
+
+  /** The first animation ended at `t`: keep listening for the follow-up's `withinMs` more. */
+  firstEnded(t: number): void {
+    if (this.next) this.until = t + this.next.withinMs;
+  }
+
+  disarm(): void {
+    this.next = null;
+  }
+
+  /** Feed one hand reading. Returns the follow-up to play now, or null. */
+  feed(shape: HandShape | null, t: number): T | null {
+    const next = this.next;
+    if (!next) return null;
+    if (t > this.until) {
+      this.log(`[CamStudio] Reaction "${next.name}": no ${next.gestureLabel} in time, combo over`);
+      this.disarm();
+      return null;
+    }
+    if (shape && matches(next.rule, shape)) {
+      if (this.since < 0) this.since = t;
+      this.lastSeen = t;
+      if (t - this.since < next.holdMs) return null;
+      this.disarm();
+      this.log(`[CamStudio] Reaction "${next.name}" triggered`);
+      return next;
+    }
+    if (this.since >= 0 && t - this.lastSeen > GRACE_MS) this.since = -1;
+    return null;
+  }
+}
+
+/**
+ * Spots a wave: an open hand (at least three fingers up) whose palm swings sideways at least
+ * WAVE_SWINGS times, changing direction each time, within WAVE_WINDOW_MS. Distances are in hand
+ * sizes, so it works near or far from the camera. Feed it every hand reading.
+ */
+export class WaveTracker {
+  private path: { t: number; x: number }[] = [];
+  private quietUntil = 0;
+
+  /** Returns true on the reading that completes a wave. */
+  feed(shape: HandShape | null, t: number): boolean {
+    if (t < this.quietUntil) return false;
+    const open = !!shape && (['index', 'middle', 'ring', 'pinky'] as Finger[]).filter((f) => shape.fingers[f] === 'up').length >= 3;
+    if (!open) {
+      const last = this.path[this.path.length - 1];
+      if (last && t - last.t > WAVE_LOST_MS) this.path = [];
+      return false;
+    }
+    this.path.push({ t, x: shape!.center.x / shape!.span.x });
+    while (this.path.length && t - this.path[0].t > WAVE_WINDOW_MS) this.path.shift();
+
+    // Count swings: from each turning point the palm must travel WAVE_SWING before it counts.
+    let swings = 0;
+    let dir = 0;
+    let peak = this.path[0].x;
+    const start = this.path[0].x;
+    for (const { x } of this.path) {
+      if (dir === 0) {
+        if (Math.abs(x - start) >= WAVE_SWING) { dir = Math.sign(x - start); peak = x; swings = 1; }
+      } else if ((x - peak) * dir > 0) {
+        peak = x;                                         // still going the same way
+      } else if (Math.abs(peak - x) >= WAVE_SWING) {
+        dir = -dir; peak = x; swings++;                   // turned around and swung back far enough
+      }
+    }
+    if (swings < WAVE_SWINGS) return false;
+    this.path = [];
+    this.quietUntil = t + WAVE_QUIET_MS;
+    return true;
+  }
+
+  reset(): void {
+    this.path = [];
+  }
+}

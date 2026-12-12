@@ -1,0 +1,29 @@
+{
+  "$schema": "./reactions.schema.json",
+  "reactions": [
+    {
+      "name": "Confetti",
+      "gesture": "thumbs_up",
+      "clip": "examples/confetti.gif",
+      "seconds": 2.5,
+      "placement": "full",
+      "layer": "front"
+    },
+    {
+      "name": "Hearts",
+      "gesture": "love_you",
+      "clip": "examples/hearts.webp",
+      "placement": "near-hand",
+      "size": 0.35
+    },
+    {
+      "name": "Fireball",
+      "gesture": "open_palm",
+      "clip": "examples/fireball.webp",
+      "seconds": "hold",
+      "placement": "near-hand",
+      "size": 0.3,
+      "then": { "gesture": "fist", "clip": "examples/boom.webp", "placement": "full" }
+    }
+  ]
+}

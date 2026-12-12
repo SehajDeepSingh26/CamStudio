@@ -13,6 +13,7 @@ import { SnapDetector } from './gesture';
 import { micGuard } from './mic-guard';
 import { Pipeline } from './pipeline';
 import { PreviewOverlay } from './preview';
+import { Reactions } from './reactions';
 import { cameraPersonLayer, cameras, screens } from './registry';
 import { ScreenPipeline } from './screen-pipeline';
 import { screenSource } from './screen-source';
@@ -31,6 +32,8 @@ function install(): void {
 
   const segmenter = new Segmenter();
   const gestures = new SnapDetector();
+  const reactions = new Reactions(() => settings, () => assetBase);
+  gestures.onHand = (lm, w, h, t) => reactions.onHand(lm, w, h, t);
   const preview = new PreviewOverlay();
   const originalGetUserMedia = MediaDevices.prototype.getUserMedia;
   const originalGetDisplayMedia = MediaDevices.prototype.getDisplayMedia;
@@ -156,7 +159,7 @@ function install(): void {
     let pipeline: Pipeline | null = null;
     try {
       await whenSettingsReady();
-      pipeline = new Pipeline(stream, () => settings, segmenter, () => assetBase, gestures, onSnap);
+      pipeline = new Pipeline(stream, () => settings, segmenter, () => assetBase, gestures, onSnap, reactions);
       await pipeline.start();
       const started = pipeline;
       cameras.add(started);
