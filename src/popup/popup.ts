@@ -82,8 +82,8 @@ async function renderReactions(): Promise<void> {
     const name = document.createElement('span');
     name.className = 'reaction-name';
     const hint = document.createElement('small');
-    hint.textContent = r.gestureLabel;
-    hint.title = r.gestureLabel;
+    hint.textContent = r.then ? `${r.gestureLabel}, then ${r.then.gestureLabel}` : r.gestureLabel;
+    hint.title = hint.textContent;
     name.append(r.name, hint);
     const sw = document.createElement('span');
     sw.className = 'switch';
@@ -91,7 +91,12 @@ async function renderReactions(): Promise<void> {
     input.type = 'checkbox';
     input.dataset.reaction = r.id;
     input.checked = !!s.reactionsOn?.[r.id];
-    input.onchange = () => update({ reactionsOn: { ...s.reactionsOn, [r.id]: input.checked } });
+    input.onchange = () => {
+      const on = { ...s.reactionsOn, [r.id]: input.checked };
+      // Reactions that share a gesture can't both be on: switching one on switches the others off.
+      if (input.checked) for (const o of list) if (o.id !== r.id && JSON.stringify(o.rule) === JSON.stringify(r.rule)) on[o.id] = false;
+      update({ reactionsOn: on });
+    };
     sw.append(input, document.createElement('span'));
     row.append(name, sw);
     return row;

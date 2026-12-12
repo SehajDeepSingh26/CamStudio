@@ -33,5 +33,14 @@
     "label": "OK",
     "fingers": { "thumb": "any", "index": "any", "middle": "up", "ring": "up", "pinky": "up" },
     "touching": ["thumb", "index"]
+  },
+  "love_you": {
+    "label": "I love you",
+    "fingers": { "thumb": "up", "index": "up", "middle": "down", "ring": "down", "pinky": "up" }
+  },
+  "wave": {
+    "label": "Wave",
+    "fingers": { "thumb": "any", "index": "any", "middle": "any", "ring": "any", "pinky": "any" },
+    "motion": "wave"
   }
 }
