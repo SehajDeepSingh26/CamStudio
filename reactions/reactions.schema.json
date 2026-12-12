@@ -1,0 +1,103 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CamStudio reactions",
+  "description": "Your reactions: hold a gesture and an animation plays on your camera. See reactions/README.md.",
+  "type": "object",
+  "required": ["reactions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "reactions": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/reaction" }
+    }
+  },
+  "definitions": {
+    "reaction": {
+      "type": "object",
+      "required": ["name", "gesture"],
+      "anyOf": [{ "required": ["clip"] }, { "required": ["text"] }, { "required": ["draw"] }],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Shown in the popup. Must be different for each reaction." },
+        "gesture": {
+          "description": "A ready-made gesture name, or your own finger rule.",
+          "oneOf": [{ "$ref": "#/definitions/preset" }, { "$ref": "#/definitions/rule" }]
+        },
+        "clip": { "type": "string", "pattern": "\\.(gif|webp|png|apng)$", "description": "Your animation (GIF, animated WebP or APNG), relative to the reactions folder." },
+        "text": { "$ref": "#/definitions/text" },
+        "draw": { "enum": ["laser", "pen"], "description": "Instead of an animation, draw with your index fingertip while you hold the gesture. laser: a short fading trail and a bright dot. pen: lines stay a few seconds." },
+        "color": { "$ref": "#/definitions/color" },
+        "seconds": { "$ref": "#/definitions/seconds" },
+        "placement": {
+          "enum": ["full", "center", "top-left", "top-right", "bottom-left", "bottom-right", "near-hand", "fingertip"],
+          "default": "full",
+          "description": "Where it appears. near-hand follows your hand, fingertip sits on your index fingertip. (Text defaults to center.)"
+        },
+        "layer": { "enum": ["front", "behind"], "default": "front", "description": "front: over you. behind: you stay in front of it." },
+        "size": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Width as a fraction of the picture (not used for full)." },
+        "holdSeconds": { "type": "number", "minimum": 0.2, "maximum": 3, "default": 0.5, "description": "How long to hold the gesture before it plays." },
+        "then": { "$ref": "#/definitions/then" }
+      }
+    },
+    "then": {
+      "type": "object",
+      "required": ["gesture"],
+      "anyOf": [{ "required": ["clip"] }, { "required": ["text"] }],
+      "description": "A combo's second step: make this gesture while the first animation plays (or just after) and this animation plays in its place. E.g. open palm = fireball, then fist = boom.",
+      "properties": {
+        "gesture": {
+          "description": "The second gesture (must differ from the first).",
+          "oneOf": [{ "$ref": "#/definitions/preset" }, { "$ref": "#/definitions/rule" }]
+        },
+        "clip": { "type": "string", "pattern": "\\.(gif|webp|png|apng)$", "description": "The second animation, relative to the reactions folder." },
+        "text": { "$ref": "#/definitions/text" },
+        "color": { "$ref": "#/definitions/color" },
+        "seconds": { "$ref": "#/definitions/seconds" },
+        "placement": {
+          "enum": ["full", "center", "top-left", "top-right", "bottom-left", "bottom-right", "near-hand", "fingertip"],
+          "default": "full",
+          "description": "Where it appears. near-hand follows your hand, fingertip sits on your index fingertip."
+        },
+        "layer": { "enum": ["front", "behind"], "default": "front", "description": "front: over you. behind: you stay in front of it." },
+        "size": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Width as a fraction of the picture (not used for full)." },
+        "holdSeconds": { "type": "number", "minimum": 0.1, "maximum": 3, "default": 0.15, "description": "How long to hold the second gesture. Short, because it is a quick move." },
+        "within": { "type": "number", "minimum": 0.5, "maximum": 10, "default": 2, "description": "Seconds after the first animation ends that the second gesture still counts." }
+      }
+    },
+    "text": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Instead of an animation, a text sticker, e.g. \"BRB\" or \"+1\". Shows 2.5 seconds unless seconds says otherwise." },
+    "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", "description": "Sticker or line colour, e.g. \"#ff3b6b\". Only for text and draw." },
+    "seconds": {
+      "description": "How long it shows: a number of seconds (0.5 to 10), or \"hold\" = for as long as you hold the gesture. Leave out to play the animation once.",
+      "oneOf": [{ "type": "number", "minimum": 0.5, "maximum": 10 }, { "const": "hold" }]
+    },
+    "preset": {
+      "enum": ["thumbs_up", "thumbs_down", "open_palm", "fist", "point_up", "rock", "call_me", "ok", "love_you", "wave"],
+      "description": "thumbs_up, thumbs_down, open_palm, fist, point_up, rock (index + pinky), call_me (thumb + pinky), ok (thumb and index touching), love_you (thumb, index and pinky out), wave (an open hand waving side to side)"
+    },
+    "rule": {
+      "type": "object",
+      "required": ["fingers"],
+      "additionalProperties": false,
+      "properties": {
+        "fingers": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Each finger: up (stretched out), down (folded) or any. Missing fingers count as any.",
+          "properties": {
+            "thumb": { "$ref": "#/definitions/want" },
+            "index": { "$ref": "#/definitions/want" },
+            "middle": { "$ref": "#/definitions/want" },
+            "ring": { "$ref": "#/definitions/want" },
+            "pinky": { "$ref": "#/definitions/want" }
+          }
+        },
+        "thumbPoints": { "enum": ["up", "down"], "description": "Which way the thumb points." },
+        "touching": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": { "enum": ["thumb", "index", "middle", "ring", "pinky"] },
+          "description": "Two fingertips that touch, e.g. [\"thumb\", \"index\"]."
+        }
+      }
+    },
+    "want": { "enum": ["up", "down", "any"] }
+  }
+}

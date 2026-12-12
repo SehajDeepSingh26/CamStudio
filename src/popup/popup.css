@@ -49,3 +49,7 @@ footer { color: var(--muted); font-size: 11px; padding: 0 2px; }
 .toggle[aria-pressed="true"] small { color: #d6dcff; }
 
 #vanish { width: 100%; }
+
+/* Reactions list: name with its gesture underneath, and a switch */
+.reaction-name { display: flex; flex-direction: column; min-width: 0; }
+.reaction-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -8,6 +8,7 @@
     "setup": "node scripts/setup-assets.mjs",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
+    "reactions:check": "node scripts/reactions.mjs",
     "dev": "node scripts/build.mjs --watch"
   },
   "dependencies": {

@@ -10,6 +10,7 @@ import { screens } from './registry';
 import { screenSource } from './screen-source';
 import type { SnapDetector } from './gesture';
 import { SnapEffect } from './snap-effect';
+import type { Reactions } from './reactions';
 import type { Segmenter } from './segmenter';
 import { createPlayer, linkLifecycle, startTicker } from './stream-utils';
 
@@ -33,6 +34,7 @@ export class Pipeline {
     private getAssetBase: () => string,
     private gestures: SnapDetector,
     private onSnap: (hidden: boolean) => void,
+    private reactions: Reactions,
   ) {
     const canvasTrack = this.compositor.canvas.captureStream(30).getVideoTracks()[0];
     this.output = new MediaStream([canvasTrack, ...source.getAudioTracks()]);
@@ -129,16 +131,17 @@ export class Pipeline {
     } else {
       drewLive = true;
       const forScreenShare = s.screenLayout !== 'none' && screens.size > 0;
+      const behindYou = this.reactions.needsCutout;  // a reaction is playing behind you
       const ownNeed = screen
         ? s.screenLayout !== 'none'
-        : s.bgMode !== 'none' || s.layout !== 'full' || hiding;
+        : s.bgMode !== 'none' || s.layout !== 'full' || hiding || behindYou;
       const holdPerson = !!screen && s.freezeCamera && c.personLayer !== null; // you freeze, screen stays live
       const gone = fx.settled && !screen;        // fully vanished: no need to cut you out at all
       const wantsCutout = (ownNeed || forScreenShare) && !holdPerson && !gone;
       if (wantsCutout) this.segmenter.ensureLoaded(this.getAssetBase());
       c.drawLive(v, wantsCutout ? this.segmenter.segment(v) : null, s, {
         screen,
-        keepPerson: forScreenShare,
+        keepPerson: forScreenShare || behindYou,
         holdPerson,
         hidePerson: hiding,
         vanish: fx.progress,
@@ -148,13 +151,19 @@ export class Pipeline {
       if (s.freezeCamera && !screen && !hiding) { c.takeSnapshot(); this.hasSnapshot = true; }
     }
 
-    if (!s.enabled) { this.gestures.reset(); return; }
+    if (!s.enabled) { this.gestures.reset(); this.reactions.setAllowed(false); return; }
 
     if (hiding && drewLive) fx.draw(c.personLayer, c.canvas, c.personBounds(s, !!screen));
 
-    if (s.gestureSnap) {
+    // Reactions only play over your live picture: not while vanished, frozen or private.
+    const reactionsOk = drewLive && !hiding && !s.freezeCamera && !s.privacy;
+    this.reactions.setAllowed(reactionsOk);
+    const reactionsOn = reactionsOk && this.reactions.wanted(s);
+
+    if (s.gestureSnap || reactionsOn) {
       this.gestures.ensureLoaded(this.getAssetBase());
-      const hit = this.gestures.update(v, now, s.snapHidden); // snap while visible, peace sign while hidden
+      // snap while visible, peace sign while hidden; the hand is also passed on to reactions
+      const hit = this.gestures.update(v, now, s.snapHidden, s.gestureSnap);
       if (hit) {
         console.info(`[CamStudio] ${hit === 'snap' ? 'Snap' : 'Peace sign'} recognized; ${hit === 'snap' ? 'vanishing' : 'returning'}`);
         this.onSnap(hit === 'snap');
@@ -162,5 +171,7 @@ export class Pipeline {
     } else {
       this.gestures.reset();
     }
+
+    if (reactionsOk) this.reactions.draw(c.canvas.getContext('2d')!, s, c.personLayer, c.personBounds(s, !!screen));
   }
 }

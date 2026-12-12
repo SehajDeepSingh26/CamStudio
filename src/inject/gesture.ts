@@ -5,6 +5,8 @@
  *   2. RELEASED the pinch opens FAST. A slow open is just relaxing your hand, so it is ignored.
  *   3. CONFIRMED the middle finger whips in toward the palm (or the hand blurs out of tracking,
  *               which happens at the speed of a real snap).
+ * A snap moves the fingers, not the arm: the cocked hand must be held still, and a hand that vanishes
+ * while it was moving, or at the edge of the picture, was carried out of view, so it isn't a snap.
  * To come back, make a peace sign (index and middle finger straight and apart, ring and pinky folded)
  * and hold it for about half a second. While you are visible only the snap is listened for; while you
  * are hidden only the peace sign is.
@@ -31,6 +33,11 @@ const CONFIRM_MS = 400;         // time allowed after the release to see the fin
 const CURL_DROP = 0.2;          // fingertip-to-palm distance must shrink by this fraction
 const REQUIRE_CURL = true;      // false = fire on a fast release alone (more sensitive, more false alarms)
 const LOST_GRACE_MS = 350;      // hand vanishing right after a steady pinch counts as the snap
+const STILL_MAX = 1.5;          // hand sizes per second: the cocked hand must be about this still
+const LEAVE_SPEED = 2.5;        // a hand vanishing while moving faster than this was carried out of view
+const LEAVE_JUMP = 5;           // ...or this fast over its very last frame
+const SPEED_WINDOW_MS = 150;    // how fast the hand moves is measured over this long
+const EDGE = 0.02;              // a hand this close to the picture's edge that vanishes has just left it
 const COOLDOWN_MS = 1500;       // ignore further snaps for a moment after one fires
 const PEACE_HOLD_MS = 450;      // hold the peace sign this long to come back
 const PEACE_GRACE_MS = 150;     // tracking may drop out for a frame or two without restarting the hold
@@ -45,8 +52,11 @@ type Delegate = 'GPU' | 'CPU';
 type Fileset = Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
 type Phase = 'idle' | 'loaded' | 'released';
 
-/** One reading of the hand, all distances as fractions of the hand's own size. */
-interface Sample { mid: number; idx: number; palm: number; peace: boolean }
+/**
+ * One reading of the hand, all distances as fractions of the hand's own size. `x`, `y` (the palm's
+ * centre) and `size` are in pixels; `edge` = the hand touches the edge of the picture.
+ */
+interface Sample { mid: number; idx: number; palm: number; peace: boolean; x: number; y: number; size: number; edge: boolean }
 
 type Landmark = { x: number; y: number };
 
@@ -74,6 +84,13 @@ export class SnapDetector {
   private mustOpen = false;      // after a too-long hold, wait for the fingers to open before listening again
   private inFrame = false;       // the hand model runs in the helper frame, not here
   private frameResults: AiResult[] = []; // answers from the helper frame not judged yet, oldest first
+  private recent: { t: number; x: number; y: number }[] = []; // where the palm was lately
+  private speed = Infinity;      // how fast the whole hand moves, hand sizes per second (Infinity = not known yet)
+  private jump = 0;              // the same over just the last frame
+  private atEdge = false;        // the hand touched the edge of the picture when last seen
+
+  /** Every hand reading (null = no hand), for reactions. `t` is when the frame was taken. */
+  onHand: ((lm: Landmark[] | null, w: number, h: number, t: number) => void) | null = null;
 
   private log(level: 'info' | 'warn', message: string, detail?: unknown): void {
     console[level](message, detail ?? '');
@@ -90,7 +107,7 @@ export class SnapDetector {
       return;
     }
     this.status = 'loading';
-    this.log('info', '[CamStudio] Snap tracking: loading hand model');
+    this.log('info', '[CamStudio] Hand tracking: loading hand model');
     whereToRunAi()
       .then((where) => (where === 'frame' ? this.loadInFrame(assetBase) : loadOneAtATime(() => this.load(assetBase))))
       .then(() => (this.status = 'ready'))
@@ -110,7 +127,7 @@ export class SnapDetector {
         this.log('warn', "[CamStudio] Hand tracking stopped (helper frame):", err);
       });
     this.inFrame = true;
-    this.log('info', `[CamStudio] Snap tracking: hand model ready (${info.delegate}, in CamStudio's helper frame)`);
+    this.log('info', `[CamStudio] Hand tracking: hand model ready (${info.delegate}, in CamStudio's helper frame)`);
   }
 
   private async load(assetBase: string): Promise<void> {
@@ -122,11 +139,11 @@ export class SnapDetector {
       });
     try {
       this.model = await make('GPU');
-      this.log('info', '[CamStudio] Snap tracking: hand model ready (GPU)');
+      this.log('info', '[CamStudio] Hand tracking: hand model ready (GPU)');
     } catch (err) {
       this.log('warn', '[CamStudio] GPU hand tracking unavailable, using CPU:', err);
       this.model = await make('CPU');
-      this.log('info', '[CamStudio] Snap tracking: hand model ready (CPU)');
+      this.log('info', '[CamStudio] Hand tracking: hand model ready (CPU)');
     }
   }
 
@@ -135,15 +152,17 @@ export class SnapDetector {
     this.phase = 'idle';
     this.mustOpen = false;
     this.peaceSince = 0;
+    this.recent = [];
   }
 
   /**
    * Feed the camera picture. While you are visible it listens for a snap, while hidden for a peace
-   * sign. Returns what it recognised on this frame, or null.
+   * sign. Returns what it recognised on this frame, or null. With `snap` false the hand is still
+   * tracked (and passed to onHand, for reactions) but snap and peace sign are not listened for.
    */
-  update(video: HTMLVideoElement, now: number, hidden = false): GestureHit | null {
+  update(video: HTMLVideoElement, now: number, hidden = false, snap = true): GestureHit | null {
     if (this.status !== 'ready' || (!this.model && !this.inFrame) || !video.videoWidth) return null;
-    if (this.inFrame) return this.updateFromFrame(video, now, hidden);
+    if (this.inFrame) return this.updateFromFrame(video, now, hidden, snap);
     if (now < this.cooldownUntil || now - this.lastRun < DETECT_EVERY_MS) return null;
     this.lastRun = now;
 
@@ -157,11 +176,13 @@ export class SnapDetector {
       this.log('warn', '[CamStudio] Hand tracking stopped:', err);
       return null;
     }
+    this.onHand?.(hand ?? null, w, h, now);
+    if (!snap) return null;
     return this.judge(hand ? this.measure(hand, w, h) : null, now, hidden);
   }
 
   /** Helper-frame version: send this frame, and judge the last answer by the time its frame was taken. */
-  private updateFromFrame(video: HTMLVideoElement, now: number, hidden: boolean): GestureHit | null {
+  private updateFromFrame(video: HTMLVideoElement, now: number, hidden: boolean, snap: boolean): GestureHit | null {
     if (now >= this.cooldownUntil && now - this.lastRun >= DETECT_EVERY_MS) {
       this.drawInput(video);
       if (sendToFrame('hand', this.input, now)) this.lastRun = now;
@@ -170,6 +191,8 @@ export class SnapDetector {
     for (const r of results) {
       // An answer already on its way when a gesture fired belongs to the cooldown: ignore it.
       if (r.t < this.cooldownUntil) continue;
+      this.onHand?.(r.hand ?? null, r.w, r.h, r.t);
+      if (!snap) continue;
       const hit = this.judge(r.hand ? this.measure(r.hand, r.w, r.h) : null, r.t, hidden);
       if (hit) return hit;
     }
@@ -188,6 +211,7 @@ export class SnapDetector {
   /** Runs one reading of the hand (or none) through the snap or peace rules. */
   private judge(sample: Sample | null, now: number, hidden: boolean): GestureHit | null {
     this.diagnose(sample, now);
+    this.track(sample, now);
     if (hidden) {
       this.phase = 'idle';                                  // a half-finished snap means nothing now
       return this.stepPeace(sample, now) ? 'peace' : null;
@@ -220,11 +244,12 @@ export class SnapDetector {
 
   private step(sample: Sample | null, now: number): boolean {
     const pinched = !!sample && sample.mid < PINCH_ON && sample.mid < sample.idx * 0.9;
+    const still = this.speed <= STILL_MAX;
 
     switch (this.phase) {
       case 'idle':
         if (!pinched) this.mustOpen = false;
-        else if (!this.mustOpen) {
+        else if (!this.mustOpen && still) {
           this.phase = 'loaded';
           this.loadedAt = this.lastPinchAt = now;
           this.refPalm = sample.palm;
@@ -235,6 +260,7 @@ export class SnapDetector {
       case 'loaded': {
         if (pinched) {
           this.lastPinchAt = now;
+          if (!still) this.loadedAt = now;                // moving: the pinch has to be held still again
           this.refPalm = Math.max(this.refPalm, sample.palm);
           if (now - this.loadedAt > MAX_HOLD_MS) { this.abort('pinch held too long'); this.mustOpen = true; }
           return false;
@@ -243,6 +269,7 @@ export class SnapDetector {
 
         const gap = now - this.lastPinchAt;
         if (!sample) {                                    // hand blurred out of tracking
+          if (this.leftView(true)) { this.abort('hand moved out of the picture'); return false; }
           if (gap <= LOST_GRACE_MS) return this.fire('hand blurred out right after a steady pinch');
           this.abort('hand lost');
           return false;
@@ -258,7 +285,11 @@ export class SnapDetector {
       }
 
       case 'released':
-        if (!sample) return this.fire('hand blurred out after release');
+        if (!sample) {
+          // Not the last frame's speed here: a real snap can jerk the hand as the fingers open.
+          if (this.leftView(false)) { this.abort('hand moved out of the picture'); return false; }
+          return this.fire('hand blurred out after release');
+        }
         return this.checkCurl(sample, now);
     }
   }
@@ -267,6 +298,25 @@ export class SnapDetector {
     if (sample.palm <= this.refPalm * (1 - CURL_DROP)) return this.fire('middle finger whipped in');
     if (now - this.releasedAt > CONFIRM_MS) this.abort('finger never whipped in');
     return false;
+  }
+
+  /** Was the hand, when last seen, moving fast or at the picture's edge (so it left, rather than snapped)? */
+  private leftView(lastFrameToo: boolean): boolean {
+    return this.atEdge || this.speed > LEAVE_SPEED || (lastFrameToo && this.jump > LEAVE_JUMP);
+  }
+
+  /** Follows the palm's centre to tell a still hand from a moving one. */
+  private track(s: Sample | null, now: number): void {
+    if (!s) { this.recent = []; return; }  // keep speed, jump and atEdge from when the hand was last seen
+    const r = this.recent;
+    const prev = r[r.length - 1];
+    r.push({ t: now, x: s.x, y: s.y });
+    while (r.length > 2 && now - r[1].t >= SPEED_WINDOW_MS) r.shift();
+    const first = r[0];
+    const perSecond = (p: { t: number; x: number; y: number }) => Math.hypot(s.x - p.x, s.y - p.y) / s.size / ((now - p.t) / 1000);
+    this.speed = now - first.t >= 60 ? perSecond(first) : Infinity; // a hand just seen isn't known to be still
+    this.jump = prev && now > prev.t && now - prev.t <= 100 ? perSecond(prev) : 0;
+    this.atEdge = s.edge;
   }
 
   private fire(reason: string): boolean {
@@ -300,6 +350,10 @@ export class SnapDetector {
       idx: d(4, 8) / size,
       palm: Math.hypot((lm[12].x - cx) * w, (lm[12].y - cy) * h) / size,
       peace,
+      x: cx * w,
+      y: cy * h,
+      size,
+      edge: lm.some((p) => p.x < EDGE || p.x > 1 - EDGE || p.y < EDGE || p.y > 1 - EDGE),
     };
   }
 
@@ -314,6 +368,7 @@ export class SnapDetector {
       middleRatio: Number(sample.mid.toFixed(2)),
       indexRatio: Number(sample.idx.toFixed(2)),
       palmRatio: Number(sample.palm.toFixed(2)),
+      handSpeed: Number.isFinite(this.speed) ? Number(this.speed.toFixed(1)) : null,
       peace: sample.peace,
       phase: this.phase,
     });
