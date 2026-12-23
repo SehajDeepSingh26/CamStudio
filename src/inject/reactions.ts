@@ -13,15 +13,13 @@
  * open palm = a fireball on your hand, then a fist = boom.
  *
  * Instead of an animation, a reaction can be a text sticker ("text": "BRB", drawn here once and
- * popped in), or air drawing ("draw": "laser" or "pen", see air-draw.ts), which lasts while you hold
- * the gesture; its lines keep fading after that, while other reactions can already start.
+ * popped in).
  *
  * Reactions never play while you are vanished, frozen or in privacy mode.
  */
 import type { Settings } from '../shared/settings';
 import type { FollowUp, Placement, ReactionDef, ReactionsFile, ReactionStep } from '../shared/reactions';
 import { ComboWatch, describeShape, matches, measureHand, ReactionTrigger, snapStarting, WaveTracker, type HandShape, type Point } from './reaction-rules';
-import { Trail } from './air-draw';
 
 const MAX_WIDTH = 480;       // frames are stored at most this wide (memory; they are small on screen anyway)
 const MAX_FRAMES = 90;       // longer animations keep every 2nd/3rd frame
@@ -36,7 +34,6 @@ const SNAP_QUIET_MS = 700;   // with the snap on: no reactions this long after a
 const READING_LOG_MS = 2000; // how often the console may say what hand shape it sees...
 const BUSY_LOG_MS = 500;     // ...and while a reaction plays or a combo waits for its second gesture
 const STEADY_MAX = 2.5;      // a hand moving faster than this (hand sizes per second) can't start a reaction
-const DRAW_MAX_MS = 60000;   // air drawing stops after this long even if you keep holding
 const TEXT_MS = 2500;        // a text sticker shows this long unless "seconds" says otherwise
 const POP_MS = 300;          // ...after popping in over this long
 const TEXT_HEIGHT = 0.16;    // a text sticker's height as a fraction of the picture (0.26 in the centre)
@@ -50,10 +47,8 @@ const DEFAULT_SIZE: Record<Placement, number> = {
 interface Clip { frames: ImageBitmap[]; ends: number[]; total: number; width: number; height: number; sticker?: boolean }
 interface Playing {
   def: ReactionStep; clip: Clip; start: number; end: number; at: Point | null; heldAt: number;
-  trail: Trail | null;  // air drawing
   ending: boolean;      // a "hold" reaction whose gesture was let go
 }
-const NO_CLIP: Clip = { frames: [], ends: [1], total: 1, width: 1, height: 1 }; // air drawing needs no frames
 type Rect = { x: number; y: number; width: number; height: number };
 
 /** Decodes an animated image into frames, each with the time (ms) at which it ends. */
@@ -135,7 +130,6 @@ export class Reactions {
   private last: { t: number; x: number; y: number } | null = null; // previous palm position, in hand sizes
   private speed = 0;                                                // palm speed, hand sizes per second
   private playing: Playing | null = null;
-  private fading: Trail[] = [];        // air drawing that ended, still fading out
   private hand: Point | null = null;   // palm centre, 0..1 in the camera picture
   private finger: Point | null = null; // index fingertip, 0..1 in the camera picture
   private allowed = false;
@@ -160,7 +154,7 @@ export class Reactions {
   setAllowed(allowed: boolean): void {
     if (allowed === this.allowed) return;
     this.allowed = allowed;
-    if (!allowed) { this.playing = null; this.fading = []; this.trigger.reset(); this.combo.disarm(); this.wave.reset(); }
+    if (!allowed) { this.playing = null; this.trigger.reset(); this.combo.disarm(); this.wave.reset(); }
   }
 
   /** True while a reaction that sits behind you is playing: the pipeline must cut you out. */
@@ -195,14 +189,10 @@ export class Reactions {
     if (p?.def.seconds === 'hold') {
       const held = !!seen && matches(p.def.rule, seen);
       if (held) p.heldAt = t;
-      // Air drawing follows the index fingertip while it is out (moving fast can blur the rest of the hand).
-      if (p.trail && lm && seen && (held || seen.fingers.index === 'up')) p.trail.add(lm[INDEX_TIP], t);
-      else p.trail?.lift();
       if (!held && t - p.heldAt > HOLD_GRACE_MS && !p.ending) {
         p.ending = true;
         console.info(`[CamStudio] Reaction "${p.def.name}" ending: ${p.def.gestureLabel} no longer seen`);
-        if (p.trail) this.finish(now); // its lines fade out on their own
-        else p.end = Math.min(p.end, now + FADE_OUT_MS);
+        p.end = Math.min(p.end, now + FADE_OUT_MS);
       }
     }
     // A combo's second gesture replaces the first animation straight away.
@@ -246,15 +236,9 @@ export class Reactions {
   draw(ctx: CanvasRenderingContext2D, s: Settings, person: HTMLCanvasElement | null, personAt: Rect | null): void {
     const now = performance.now();
     const { width: W, height: H } = ctx.canvas;
-    const area = personAt ?? { x: 0, y: 0, width: W, height: H }; // where your picture is drawn
-    if (this.fading.length) {
-      this.fading = this.fading.filter((trail) => !trail.done(now));
-      for (const trail of this.fading) trail.draw(ctx, now, area, s.mirror);
-    }
     const p = this.playing;
     if (!p) return;
     if (now >= p.end) { this.finish(now); return; }
-    if (p.trail) { p.trail.draw(ctx, now, area, s.mirror); return; }
     if (p.def.layer === 'behind' && !(person && personAt)) return;
 
     const elapsed = now - p.start;
@@ -299,13 +283,11 @@ export class Reactions {
   private start(step: ReactionStep, now: number, t: number): void {
     const clip = this.clips.get(step.id);
     if (typeof clip !== 'object') return; // a follow-up whose animation failed to load
-    const length = step.draw ? DRAW_MAX_MS
-      : step.seconds === 'hold' ? HOLD_MAX_MS
+    const length = step.seconds === 'hold' ? HOLD_MAX_MS
       : step.seconds !== null ? step.seconds * 1000
       : Math.min(ONCE_MAX_MS, Math.max(ONCE_MIN_MS, clip.total));
     this.playing = {
-      def: step, clip, start: now, end: now + length, at: this.follows(step), heldAt: t,
-      trail: step.draw ? new Trail(step.draw, step.color) : null, ending: false,
+      def: step, clip, start: now, end: now + length, at: this.follows(step), heldAt: t, ending: false,
     };
     const then = (step as ReactionDef).then;
     if (then && this.loaded(then)) {
@@ -321,10 +303,8 @@ export class Reactions {
     const p = this.playing;
     this.playing = null;
     this.trigger.finished(now);
-    if (p?.trail) this.fading.push(p.trail);
-    const max = p?.trail ? DRAW_MAX_MS : HOLD_MAX_MS;
-    if (p?.def.seconds === 'hold' && !p.ending && now - p.start >= max) {
-      console.info(`[CamStudio] Reaction "${p.def.name}" stopped after ${max / 1000} s; lower your hand to use it again`);
+    if (p?.def.seconds === 'hold' && !p.ending && now - p.start >= HOLD_MAX_MS) {
+      console.info(`[CamStudio] Reaction "${p.def.name}" stopped after ${HOLD_MAX_MS / 1000} s; lower your hand to use it again`);
     }
     if (this.combo.armed) {
       this.combo.firstEnded(now);
@@ -415,11 +395,6 @@ export class Reactions {
 
   private preload(def: ReactionStep): void {
     if (this.clips.has(def.id)) return;
-    if (def.draw) {
-      this.clips.set(def.id, NO_CLIP);
-      console.info(`[CamStudio] Reaction "${def.name}" ready (${def.draw}). Gesture: ${def.gestureLabel}`);
-      return;
-    }
     this.clips.set(def.id, 'loading');
     const making = def.text !== undefined ? makeTextClip(def.text, def.color) : decodeClip(this.getAssetBase() + def.clip, def.mime);
     making

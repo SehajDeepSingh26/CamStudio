@@ -1,7 +1,6 @@
 /**
  * Types for reactions: "make this gesture, and this animation plays on your camera". Instead of an
- * animation a reaction can show a text sticker ("BRB"), or draw a glowing line that follows your
- * fingertip (a laser pointer or an air pen).
+ * animation a reaction can show a text sticker ("BRB").
  *
  * You describe your reactions in reactions/reactions.json (see reactions/README.md). At build time
  * scripts/reactions.mjs checks that file and writes a cleaned-up copy to dist/reactions/reactions.json,
@@ -31,9 +30,6 @@ export type Layer = 'front' | 'behind';
  */
 export type Duration = number | null | 'hold';
 
-/** Air drawing: "laser" = a short fading trail and a bright dot, "pen" = lines that stay a few seconds. */
-export type DrawStyle = 'laser' | 'pen';
-
 /** One gesture and the animation it plays. */
 export interface ReactionStep {
   id: string;            // from the name, e.g. "Party time" -> "party-time"
@@ -41,11 +37,10 @@ export interface ReactionStep {
   gestureLabel: string;  // e.g. "Thumbs up", or a description of your finger rule
   rule: GestureRule;
   holdMs: number;        // how long the gesture must be held
-  clip: string;          // path inside the extension, e.g. "reactions/party-time.gif" ("" for text and draw)
-  mime: string;          // image/gif, image/webp or image/png ("" for text and draw)
+  clip: string;          // path inside the extension, e.g. "reactions/party-time.gif" ("" for text)
+  mime: string;          // image/gif, image/webp or image/png ("" for text)
   text?: string;         // a text sticker instead of an animation, e.g. "BRB"
-  draw?: DrawStyle;      // air drawing instead of an animation (always lasts while you hold the gesture)
-  color?: string;        // sticker or line colour, "#rrggbb"
+  color?: string;        // sticker colour, "#rrggbb"
   seconds: Duration;
   placement: Placement;
   layer: Layer;

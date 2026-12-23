@@ -14,10 +14,8 @@ const FINGER_WANTS = ['up', 'down', 'any'];
 const PLACEMENTS = ['full', 'center', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'near-hand', 'fingertip'];
 const LAYERS = ['front', 'behind'];
 const MIME = { '.gif': 'image/gif', '.webp': 'image/webp', '.png': 'image/png', '.apng': 'image/png' };
-const KNOWN_FIELDS = ['name', 'gesture', 'clip', 'text', 'draw', 'color', 'seconds', 'placement', 'layer', 'size', 'holdSeconds', 'then'];
+const KNOWN_FIELDS = ['name', 'gesture', 'clip', 'text', 'color', 'seconds', 'placement', 'layer', 'size', 'holdSeconds', 'then'];
 const THEN_FIELDS = ['gesture', 'clip', 'text', 'color', 'seconds', 'placement', 'layer', 'size', 'holdSeconds', 'within'];
-const DRAW_STYLES = ['laser', 'pen'];
-const NOT_FOR_DRAW = ['seconds', 'placement', 'layer', 'size'];
 const MAX_TEXT = 40;
 const WARN_BYTES = 5 * 1024 * 1024;
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -149,27 +147,19 @@ function readStep(r, where, presets, errors, warnings, { followUp = false } = {}
   const before = errors.length;
   const gesture = readGesture(r.gesture, presets, where, errors);
 
-  // What it shows: an animation file (relative to reactions/), a text sticker, or air drawing.
+  // What it shows: an animation file (relative to reactions/) or a text sticker.
   let clipPath = null;
   let mime = null;
   let text = null;
-  let draw = null;
-  const kinds = ['clip', 'text', 'draw'].filter((k) => r[k] !== undefined);
-  if (kinds.length > 1) {
-    errors.push(`${where}: use only one of ${kinds.map((k) => `"${k}"`).join(' and ')}.`);
-  } else if (r.draw !== undefined) {
-    if (followUp) errors.push(`${where}: a combo's second step can't be "draw"; use an animation or a text.`);
-    else if (!DRAW_STYLES.includes(r.draw)) errors.push(`${where}: "draw" must be "laser" or "pen".`);
-    else draw = r.draw;
-    const unused = NOT_FOR_DRAW.filter((k) => r[k] !== undefined);
-    if (unused.length) warnings.push(`${where}: ${unused.map((k) => `"${k}"`).join(', ')} not used with "draw" (the line follows your fingertip while you hold the gesture).`);
+  if (r.clip !== undefined && r.text !== undefined) {
+    errors.push(`${where}: use only one of "clip" and "text".`);
   } else if (r.text !== undefined) {
     if (typeof r.text !== 'string' || !r.text.trim()) errors.push(`${where}: "text" must be some words, e.g. "BRB".`);
     else if (r.text.trim().length > MAX_TEXT) errors.push(`${where}: "text" is ${r.text.trim().length} characters; keep it to ${MAX_TEXT} so it stays readable.`);
     else text = r.text.trim();
   } else if (typeof r.clip !== 'string' || !r.clip.trim()) {
     errors.push(`${where}: "clip" is required: the file name of your GIF / WebP / APNG inside the reactions folder `
-      + '(or use "text" for a text sticker, or "draw" for a laser pointer / air pen).');
+      + '(or use "text" for a text sticker).');
   } else {
     clipPath = resolve(SRC, r.clip);
     mime = MIME[extname(clipPath).toLowerCase()];
@@ -187,8 +177,8 @@ function readStep(r, where, presets, errors, warnings, { followUp = false } = {}
   if (r.color !== undefined) {
     if (typeof r.color !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(r.color)) {
       errors.push(`${where}: "color" must be a colour like "#ff3b6b" (or short, like "#f36").`);
-    } else if (!text && !draw) {
-      warnings.push(`${where}: "color" is only used with "text" or "draw", so it is ignored here.`);
+    } else if (!text) {
+      warnings.push(`${where}: "color" is only used with "text", so it is ignored here.`);
     } else {
       const c = r.color.toLowerCase();
       color = c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c;
@@ -202,8 +192,7 @@ function readStep(r, where, presets, errors, warnings, { followUp = false } = {}
     return r[key];
   };
   let seconds = null;
-  if (draw) seconds = 'hold';                    // drawing always lasts while you hold the gesture
-  else if (r.seconds === 'hold') seconds = 'hold';
+  if (r.seconds === 'hold') seconds = 'hold';
   else if (typeof r.seconds === 'string') errors.push(`${where}: "seconds" must be a number (0.5 to 10) or "hold".`);
   else seconds = num('seconds', 0.5, 10, null);
   if (typeof seconds === 'number' && seconds > 5) warnings.push(`${where}: ${seconds} seconds is long for a reaction; 2-3 seconds feels best.`);
@@ -219,16 +208,14 @@ function readStep(r, where, presets, errors, warnings, { followUp = false } = {}
   if (gesture?.rule.motion && followUp) {
     errors.push(`${where}: "${r.gesture}" is a moving gesture; a combo's second step must be a held gesture.`);
   }
-  if (gesture?.rule.motion && draw) {
-    errors.push(`${where}: "draw" needs a held gesture (you draw while holding it); "${r.gesture}" is a moving one.`);
-  } else if (gesture?.rule.motion && seconds === 'hold') {
+  if (gesture?.rule.motion && seconds === 'hold') {
     errors.push(`${where}: "seconds": "hold" needs a held gesture; "${r.gesture}" is a moving one. Use a number of seconds.`);
   }
   if (errors.length > before || !gesture) return null;
   if (gesture.rule.touching?.includes('thumb') && gesture.rule.touching.includes('middle')) {
     warnings.push(`${where}: thumb + middle finger touching is how a snap starts; while "Finger snap to vanish" is on, this gesture is ignored.`);
   }
-  return { gesture, clipPath, mime, text, draw, color, seconds, holdSeconds, within, size, placement, layer };
+  return { gesture, clipPath, mime, text, color, seconds, holdSeconds, within, size, placement, layer };
 }
 
 /**
@@ -281,8 +268,6 @@ export async function bundleReactions({ outDir = null } = {}) {
       const thenWhere = `${where} > then`;
       if (!r.then || typeof r.then !== 'object' || Array.isArray(r.then)) {
         errors.push(`${thenWhere}: "then" must be an object like { "gesture": "fist", "clip": "boom.webp" }.`);
-      } else if (r.draw !== undefined) {
-        errors.push(`${thenWhere}: a "draw" reaction can't have a "then" (it lasts while you hold its gesture).`);
       } else if (r.then.then !== undefined) {
         errors.push(`${thenWhere}: a combo has two steps; the second step can't have its own "then".`);
       } else {
@@ -316,7 +301,7 @@ export async function bundleReactions({ outDir = null } = {}) {
       id: stepId, name: stepName, gestureLabel: s.gesture.label, rule: s.gesture.rule,
       holdMs: Math.round(s.holdSeconds * 1000),
       clip: s.clipPath ? `reactions/${stepId}${extname(s.clipPath).toLowerCase()}` : '', mime: s.mime ?? '',
-      ...(s.text && { text: s.text }), ...(s.draw && { draw: s.draw }), ...(s.color && { color: s.color }),
+      ...(s.text && { text: s.text }), ...(s.color && { color: s.color }),
       seconds: s.seconds, placement: s.placement, layer: s.layer, size: s.size,
       _source: s.clipPath,
     });
@@ -351,8 +336,8 @@ export function report({ file, reactions, errors, warnings }) {
     console.error(`[reactions] ${errors.length} problem(s) in ${file}. Fix them and build again (reactions/README.md explains every field).`);
     return false;
   }
-  const kind = (r) => (r.draw ? `, ${r.draw}` : r.text ? `, text "${r.text}"` : '');
-  const label = (r) => `${r.name} (${r.gestureLabel}${kind(r)}${r.seconds === 'hold' && !r.draw ? ', held' : ''}${r.then ? `, then ${r.then.gestureLabel}` : ''})`;
+  const kind = (r) => (r.text ? `, text "${r.text}"` : '');
+  const label = (r) => `${r.name} (${r.gestureLabel}${kind(r)}${r.seconds === 'hold' ? ', held' : ''}${r.then ? `, then ${r.then.gestureLabel}` : ''})`;
   console.log(`[reactions] ${reactions.length} reaction(s) from ${file}: ${reactions.map(label).join(', ') || 'none'}`);
   return true;
 }
