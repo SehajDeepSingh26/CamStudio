@@ -38,8 +38,8 @@ const GRACE_MS = 150;         // the gesture may drop out for a frame or two wit
 const LET_GO_MS = 300;        // a reaction plays again only after its gesture was gone this long
 const WAVE_SWING = 0.3;       // a wave's swing: the fingertips move at least this far (in hand sizes)...
 const WAVE_SWINGS = 3;        // ...this many times, changing direction (left, right, left)...
-const WAVE_WINDOW_MS = 1600;  // ...within this long
-const WAVE_LOST_MS = 300;     // the hand may blur out of tracking this long mid-wave
+const WAVE_WINDOW_MS = 2000;  // ...within this long
+const WAVE_LOST_MS = 400;     // the hand may blur out of tracking (or its shape be misread) this long mid-wave
 const WAVE_QUIET_MS = 1500;   // after a wave, the next one counts only after this long
 const COOLDOWN_MS = 1000;     // quiet time after a reaction finishes
 // Two hands (only tracked while a "pray" or "clap" reaction is on). Distances in hand sizes.
@@ -398,13 +398,14 @@ export class WaveTracker {
   /** Returns true on the reading that completes a wave. */
   feed(shape: HandShape | null, t: number): boolean {
     if (t < this.quietUntil) return false;
-    const open = !!shape && (['index', 'middle', 'ring', 'pinky'] as Finger[]).filter((f) => shape.fingers[f] === 'up').length >= 3;
+    const four = shape ? (['index', 'middle', 'ring', 'pinky'] as Finger[]).map((f) => shape.fingers[f]) : [];
+    const open = four.filter((s) => s === 'up').length >= 2 && four.filter((s) => s === 'down').length <= 1;
     if (!open) {
       const last = this.path[this.path.length - 1];
       if (last && t - last.t > WAVE_LOST_MS) this.path = [];
       return false;
     }
-    this.path.push({ t, x: shape!.center.x / shape!.span.x });
+    this.path.push({ t, x: shape!.tips.middle.x / shape!.span.x });
     while (this.path.length && t - this.path[0].t > WAVE_WINDOW_MS) this.path.shift();
 
     // Count swings: from each turning point the palm must travel WAVE_SWING before it counts.
