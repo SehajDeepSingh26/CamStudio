@@ -18,7 +18,9 @@ export interface GestureRule {
   fingers: Record<Finger, FingerWant>;
   thumbPoints?: 'up' | 'down';  // which way the thumb points (thumbs up / down)
   touching?: [Finger, Finger];  // these two fingertips touch (e.g. thumb + index for "OK")
-  motion?: 'wave';              // a moving gesture instead of a held shape (the "wave" preset)
+  together?: boolean;           // both hands, palms pressed together (the "pray" preset 🙏)
+  motion?: 'wave' | 'clap';     // a moving gesture instead of a held shape ("wave", or "clap" with both hands)
+  oneHand?: boolean;            // only counts with a single hand in view (the "ok" preset: pressed palms look like it)
 }
 
 export type Placement = 'full' | 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'near-hand' | 'fingertip';

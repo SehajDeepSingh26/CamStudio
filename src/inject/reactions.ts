@@ -15,11 +15,12 @@
  * Instead of an animation, a reaction can be a text sticker ("text": "BRB", drawn here once and
  * popped in).
  *
+ * With a two-hand reaction on (pray or clap), your hands close together belong to it: while they are,
  * Reactions never play while you are vanished, frozen or in privacy mode.
  */
 import type { Settings } from '../shared/settings';
-import type { FollowUp, Placement, ReactionDef, ReactionsFile, ReactionStep } from '../shared/reactions';
-import { ComboWatch, describeShape, matches, measureHand, ReactionTrigger, snapStarting, WaveTracker, type HandShape, type Point } from './reaction-rules';
+import type { Extra, FollowUp, Placement, ReactionDef, ReactionsFile, ReactionStep } from '../shared/reactions';
+
 
 const MAX_WIDTH = 480;       // frames are stored at most this wide (memory; they are small on screen anyway)
 const MAX_FRAMES = 90;       // longer animations keep every 2nd/3rd frame
@@ -45,9 +46,12 @@ const DEFAULT_SIZE: Record<Placement, number> = {
 
 /** Decoded frames, each with the time it ends. `sticker` = a text sticker: shown once, popping in. */
 interface Clip { frames: ImageBitmap[]; ends: number[]; total: number; width: number; height: number; sticker?: boolean }
-interface Playing {
-  def: ReactionStep; clip: Clip; start: number; end: number; at: Point | null; heldAt: number;
+/** One animation on screen: what it is, its frames, and where it is (for ones that follow you). */
+interface Shown { def: Pick<ReactionStep, 'id' | 'name' | 'placement' | 'layer' | 'size'>; clip: Clip; at: Point | null }
+interface Playing extends Shown {
+  def: ReactionStep; start: number; end: number; heldAt: number;
   ending: boolean;      // a "hold" reaction whose gesture was let go
+  extras: Shown[];      // its "also" animations, shown alongside
 }
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -127,7 +131,8 @@ export class Reactions {
   private trigger = new ReactionTrigger();
   private combo = new ComboWatch<FollowUp>();
   private wave = new WaveTracker();
-  private last: { t: number; x: number; y: number } | null = null; // previous palm position, in hand sizes
+  private clap = new ClapTracker();
+  private last: { t: number; x: number; y: number; hands: number } | null = null; // previous palm position, in hand sizes
   private speed = 0;                                                // palm speed, hand sizes per second
   private playing: Playing | null = null;
   private hand: Point | null = null;   // palm centre, 0..1 in the camera picture
@@ -154,17 +159,27 @@ export class Reactions {
   setAllowed(allowed: boolean): void {
     if (allowed === this.allowed) return;
     this.allowed = allowed;
-    if (!allowed) { this.playing = null; this.trigger.reset(); this.combo.disarm(); this.wave.reset(); }
+    if (!allowed) { this.playing = null; this.trigger.reset(); this.combo.disarm(); this.wave.reset(); this.clap.reset(); }
   }
 
   /** True while a reaction that sits behind you is playing: the pipeline must cut you out. */
   get needsCutout(): boolean {
-    return this.playing?.def.layer === 'behind';
+    const p = this.playing;
+    return !!p && (p.def.layer === 'behind' || p.extras.some((x) => x.def.layer === 'behind'));
   }
 
-  /** One hand reading from the hand tracker (null = no hand). `t` is when the frame was taken. */
-  onHand(lm: Point[] | null, w: number, h: number, t: number): void {
+  }
+  needsTwoHands(s: Settings): boolean {
+    return this.enabled(s).some((d) => [d, d.then].some((x) => !!x && twoHanded(x)));
+  }
+
+  /**
+   * One hand reading from the hand tracker (null = no hand), and your other hand when both are
+   * tracked. `t` is when the frame was taken.
+   */
+  onHand(lm: Point[] | null, w: number, h: number, t: number, second: Point[] | null = null): void {
     const shape = lm ? measureHand(lm, w, h) : null;
+    if (shape && second) shape.other = measureHand(second, w, h);
     if (shape) this.hand = shape.center;
     if (lm) this.finger = { x: lm[INDEX_TIP].x, y: lm[INDEX_TIP].y };
     const now = performance.now();
@@ -202,10 +217,13 @@ export class Reactions {
       this.start(next, now, t);
       return;
     }
+    this.trigger.reserve(this.combo.gesture);
     if (this.playing) return;
-    const waveDef = waved ? ready.find((d) => d.rule.motion === 'wave') : undefined;
-    if (waveDef && this.trigger.canStart(t)) {
-      console.info(`[CamStudio] Reaction "${waveDef.name}" triggered (wave)`);
+    // A moving gesture (wave, clap) needs no hold: it fires when the movement is complete.
+    const moved = waved ? 'wave' : clapped ? 'clap' : null;
+    const moveDef = moved ? ready.find((d) => d.rule.motion === moved) : undefined;
+    if (moveDef && this.trigger.canStart(t)) {
+      console.info(`[CamStudio] Reaction "${moveDef.name}" triggered (${moved})`);
       this.trigger.reset();
       this.start(waveDef, now, t);
       return;
@@ -248,13 +266,13 @@ export class Reactions {
 
     const to = this.follows(p.def);
     if (to) {
-      p.at = p.at ? { x: p.at.x + (to.x - p.at.x) * FOLLOW, y: p.at.y + (to.y - p.at.y) * FOLLOW } : to;
+      x.at = x.at ? { x: x.at.x + (to.x - x.at.x) * FOLLOW, y: x.at.y + (to.y - x.at.y) * FOLLOW } : to;
     }
-    let rect = this.place(p, W, H, s.mirror, personAt);
+    let rect = this.place(x, W, H, mirror, personAt);
 
     ctx.save();
     ctx.globalAlpha = Math.min(1, elapsed / FADE_IN_MS, (p.end - now) / FADE_OUT_MS);
-    if (p.clip.sticker) {
+    if (x.clip.sticker) {
       // Pop in with a little overshoot, slightly tilted like a sticker.
       const k = Math.min(1, elapsed / POP_MS), c = 1.70158;
       const scale = 0.3 + 0.7 * (1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2);
@@ -265,7 +283,6 @@ export class Reactions {
     }
     ctx.drawImage(frame, rect.x, rect.y, rect.width, rect.height);
     ctx.restore();
-    if (p.def.layer === 'behind') ctx.drawImage(person!, personAt!.x, personAt!.y, personAt!.width, personAt!.height);
   }
 
   // --- helpers ---------------------------------------------------------------------------
@@ -286,8 +303,15 @@ export class Reactions {
     const length = step.seconds === 'hold' ? HOLD_MAX_MS
       : step.seconds !== null ? step.seconds * 1000
       : Math.min(ONCE_MAX_MS, Math.max(ONCE_MIN_MS, clip.total));
+    const extras: Shown[] = [];
+    for (const also of (step as ReactionDef).also ?? []) {
+      const alsoClip = this.clips.get(also.id);
+      if (typeof alsoClip === 'object') extras.push({ def: also, clip: alsoClip, at: this.follows(also) });
+      else console.warn(`[CamStudio] Reaction "${step.name}": its "also" animation ${also.name} isn't loaded, so it doesn't show`);
+    }
     this.playing = {
       def: step, clip, start: now, end: now + length, at: this.follows(step), heldAt: t, ending: false,
+      extras,
     };
     const then = (step as ReactionDef).then;
     if (then && this.loaded(then)) {
@@ -313,12 +337,12 @@ export class Reactions {
     }
   }
 
-  private loaded(step: ReactionStep): boolean {
+  private loaded(step: ReactionStep | Extra): boolean {
     return typeof this.clips.get(step.id) === 'object';
   }
 
   /** Where the animation goes, in output pixels. */
-  private place(p: Playing, W: number, H: number, mirror: boolean, personAt: Rect | null): Rect {
+  private place(p: Shown, W: number, H: number, mirror: boolean, personAt: Rect | null): Rect {
     const { clip, def } = p;
     let placement = def.placement;
     let width: number;
@@ -367,7 +391,7 @@ export class Reactions {
   }
 
   /** The point a moving animation follows: your palm for near-hand, your index fingertip for fingertip. */
-  private follows(step: ReactionStep): Point | null {
+  private follows(step: Pick<ReactionStep, 'placement'>): Point | null {
     return step.placement === 'near-hand' ? this.hand : step.placement === 'fingertip' ? this.finger : null;
   }
 
@@ -393,8 +417,9 @@ export class Reactions {
       });
   }
 
-  private preload(def: ReactionStep): void {
+  private preload(def: ReactionStep | Extra): void {
     if (this.clips.has(def.id)) return;
+    const gesture = 'gestureLabel' in def ? ` Gesture: ${def.gestureLabel}` : '';
     this.clips.set(def.id, 'loading');
     const making = def.text !== undefined ? makeTextClip(def.text, def.color) : decodeClip(this.getAssetBase() + def.clip, def.mime);
     making
@@ -402,7 +427,7 @@ export class Reactions {
         if (this.clips.get(def.id) !== 'loading') { clip.frames.forEach((f) => f.close()); return; } // switched off meanwhile
         this.clips.set(def.id, clip);
         const what = clip.sticker ? `text "${def.text}"` : `${clip.frames.length} frames, ${Math.round(clip.total)} ms`;
-        console.info(`[CamStudio] Reaction "${def.name}" ready (${what}). Gesture: ${def.gestureLabel}`);
+        console.info(`[CamStudio] Reaction "${def.name}" ready (${what}).${gesture}`);
       })
       .catch((err) => {
         this.clips.set(def.id, 'failed');
@@ -413,9 +438,14 @@ export class Reactions {
   /** Frees the frames of reactions that were switched off. */
   private release(keep: Set<string>): void {
     for (const [id, clip] of this.clips) {
-      if (keep.has(id) || this.playing?.def.id === id) continue;
+      if (keep.has(id) || this.playing?.def.id === id || this.playing?.extras.some((x) => x.def.id === id)) continue;
       if (typeof clip === 'object') clip.frames.forEach((f) => f.close());
       this.clips.delete(id);
     }
   }
+}
+
+/** A reaction made with both hands: palms pressed together, or a clap. */
+function twoHanded(step: ReactionStep): boolean {
+  return !!step.rule.together || step.rule.motion === 'clap';
 }

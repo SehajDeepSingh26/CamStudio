@@ -12,6 +12,24 @@
     }
   },
   "definitions": {
+    "also": {
+      "type": "object",
+      "anyOf": [{ "required": ["clip"] }, { "required": ["text"] }],
+      "description": "A second animation (or text) shown at the same time as the first, for as long as it shows. E.g. lights behind you and a dancing dog in a corner.",
+      "properties": {
+        "clip": { "type": "string", "pattern": "\\.(gif|webp|png|apng)$", "description": "The second animation, relative to the reactions folder." },
+        "text": { "$ref": "#/definitions/text" },
+        "color": { "$ref": "#/definitions/color" },
+        "placement": {
+          "enum": ["full", "center", "top-left", "top-right", "bottom-left", "bottom-right", "near-hand", "fingertip"],
+          "default": "full",
+          "description": "Where it appears. near-hand follows your hand, fingertip sits on your index fingertip."
+        },
+        "layer": { "enum": ["front", "behind"], "default": "front", "description": "front: over you. behind: you stay in front of it." },
+        "size": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Width as a fraction of the picture (not used for full)." }
+      },
+      "additionalProperties": false
+    },
     "reaction": {
       "type": "object",
       "required": ["name", "gesture"],
@@ -34,7 +52,14 @@
         "layer": { "enum": ["front", "behind"], "default": "front", "description": "front: over you. behind: you stay in front of it." },
         "size": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Width as a fraction of the picture (not used for full)." },
         "holdSeconds": { "type": "number", "minimum": 0.2, "maximum": 3, "default": 0.5, "description": "How long to hold the gesture before it plays." },
-        "then": { "$ref": "#/definitions/then" }
+        "then": { "$ref": "#/definitions/then" },
+        "also": {
+          "description": "More animations shown at the same time as this one: one, or a list of up to 3 (e.g. a dancing dog in each bottom corner).",
+          "oneOf": [
+            { "$ref": "#/definitions/also" },
+            { "type": "array", "items": { "$ref": "#/definitions/also" }, "minItems": 1, "maxItems": 3 }
+          ]
+        }
       }
     },
     "then": {
@@ -69,8 +94,8 @@
       "oneOf": [{ "type": "number", "minimum": 0.5, "maximum": 10 }, { "const": "hold" }]
     },
     "preset": {
-      "enum": ["thumbs_up", "thumbs_down", "open_palm", "fist", "point_up", "rock", "call_me", "ok", "love_you", "wave"],
-      "description": "thumbs_up, thumbs_down, open_palm, fist, point_up, rock (index + pinky), call_me (thumb + pinky), ok (thumb and index touching), love_you (thumb, index and pinky out), wave (an open hand waving side to side)"
+      "enum": ["thumbs_up", "thumbs_down", "open_palm", "fist", "point_up", "rock", "call_me", "ok", "love_you", "wave", "pray", "clap"],
+      "description": "thumbs_up, thumbs_down, open_palm, fist, point_up, rock (index + pinky), call_me (thumb + pinky), ok (thumb and index touching), love_you (thumb, index and pinky out), wave (an open hand waving side to side), pray (both hands, palms pressed together), clap (both hands clapping twice)"
     },
     "rule": {
       "type": "object",

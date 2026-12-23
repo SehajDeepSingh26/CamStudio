@@ -14,8 +14,9 @@ const FINGER_WANTS = ['up', 'down', 'any'];
 const PLACEMENTS = ['full', 'center', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'near-hand', 'fingertip'];
 const LAYERS = ['front', 'behind'];
 const MIME = { '.gif': 'image/gif', '.webp': 'image/webp', '.png': 'image/png', '.apng': 'image/png' };
-const KNOWN_FIELDS = ['name', 'gesture', 'clip', 'text', 'color', 'seconds', 'placement', 'layer', 'size', 'holdSeconds', 'then'];
+const KNOWN_FIELDS = ['name', 'gesture', 'clip', 'text', 'color', 'seconds', 'placement', 'layer', 'size', 'holdSeconds', 'then', 'also'];
 const THEN_FIELDS = ['gesture', 'clip', 'text', 'color', 'seconds', 'placement', 'layer', 'size', 'holdSeconds', 'within'];
+const ALSO_FIELDS = ['clip', 'text', 'color', 'placement', 'layer', 'size'];
 const MAX_TEXT = 40;
 const WARN_BYTES = 5 * 1024 * 1024;
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -139,6 +140,74 @@ function unknownFields(obj, known, where, warnings) {
   }
 }
 
+/** Checks "clip": an animation file inside the reactions folder. */
+function readClip(r, where, errors) {
+  if (typeof r.clip !== 'string' || !r.clip.trim()) {
+    errors.push(`${where}: "clip" is required: the file name of your GIF / WebP / APNG inside the reactions folder `
+      + '(or use "text" for a text sticker).');
+    return { clipPath: null, mime: null };
+  }
+  const clipPath = resolve(SRC, r.clip);
+  const mime = MIME[extname(clipPath).toLowerCase()];
+  if (relative(resolve(SRC), clipPath).startsWith('..')) {
+    errors.push(`${where}: "clip" must be inside the reactions folder.`);
+  } else if (!mime) {
+    errors.push(`${where}: "${r.clip}" is not a supported animation. Use .gif, .webp or .png/.apng `
+      + `(for an MP4 or other video, see "Converting a video" in reactions/README.md).`);
+  } else if (!existsSync(clipPath)) {
+    errors.push(`${where}: "${r.clip}" not found in the reactions folder.`);
+  }
+  return { clipPath, mime };
+}
+
+const MAX_ALSO = 3;
+
+/**
+ * Reads "also": more animations (or texts) shown at the same time as the first, e.g. lights behind
+ * you and a dancing dog in each bottom corner. One object, or a list of up to MAX_ALSO. They have no
+ * gesture or timing of their own. Returns the list, or null if there were problems.
+ */
+function readAlsoList(a, where, errors, warnings) {
+  const list = Array.isArray(a) ? a : [a];
+  if (!list.length || list.length > MAX_ALSO) {
+    errors.push(`${where}: "also" takes 1 to ${MAX_ALSO} animations; this has ${list.length}.`);
+    return null;
+  }
+  const read = list.map((x, i) => readAlso(x, list.length > 1 ? `${where} ${i + 1}` : where, errors, warnings));
+  return read.every(Boolean) ? read : null;
+}
+
+function readAlso(a, where, errors, warnings) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) {
+    errors.push(`${where}: "also" must be an object like { "clip": "dog.webp", "placement": "bottom-right" }, or a list of them.`);
+    return null;
+  }
+  const before = errors.length;
+  unknownFields(a, ALSO_FIELDS, where, warnings);
+  let clipPath = null, mime = null, text = null, color = null;
+  if (a.clip !== undefined && a.text !== undefined) errors.push(`${where}: use only one of "clip" and "text".`);
+  else if (a.text !== undefined) {
+    if (typeof a.text !== 'string' || !a.text.trim()) errors.push(`${where}: "text" must be some words, e.g. "BRB".`);
+    else if (a.text.trim().length > MAX_TEXT) errors.push(`${where}: "text" is ${a.text.trim().length} characters; keep it to ${MAX_TEXT} so it stays readable.`);
+    else text = a.text.trim();
+  } else ({ clipPath, mime } = readClip(a, where, errors));
+  if (a.color !== undefined) {
+    if (typeof a.color !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(a.color)) errors.push(`${where}: "color" must be a colour like "#ff3b6b".`);
+    else if (!text) warnings.push(`${where}: "color" is only used with "text", so it is ignored here.`);
+    else { const c = a.color.toLowerCase(); color = c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c; }
+  }
+  let size = 0;
+  if (a.size !== undefined) {
+    if (typeof a.size !== 'number' || a.size < 0.05 || a.size > 1) errors.push(`${where}: "size" must be a number between 0.05 and 1.`);
+    else size = a.size;
+  }
+  const placement = a.placement ?? (text ? 'center' : 'full');
+  if (!PLACEMENTS.includes(placement)) errors.push(`${where}: "placement" must be one of: ${PLACEMENTS.join(', ')}.`);
+  const layer = a.layer ?? 'front';
+  if (!LAYERS.includes(layer)) errors.push(`${where}: "layer" must be "front" or "behind".`);
+  return errors.length > before ? null : { clipPath, mime, text, color, size, placement, layer };
+}
+
 /**
  * Reads the parts a reaction and a combo's follow-up have in common: gesture, animation, timing and
  * placement. Problems go to `errors`; returns null if there were any.
@@ -157,20 +226,8 @@ function readStep(r, where, presets, errors, warnings, { followUp = false } = {}
     if (typeof r.text !== 'string' || !r.text.trim()) errors.push(`${where}: "text" must be some words, e.g. "BRB".`);
     else if (r.text.trim().length > MAX_TEXT) errors.push(`${where}: "text" is ${r.text.trim().length} characters; keep it to ${MAX_TEXT} so it stays readable.`);
     else text = r.text.trim();
-  } else if (typeof r.clip !== 'string' || !r.clip.trim()) {
-    errors.push(`${where}: "clip" is required: the file name of your GIF / WebP / APNG inside the reactions folder `
-      + '(or use "text" for a text sticker).');
   } else {
-    clipPath = resolve(SRC, r.clip);
-    mime = MIME[extname(clipPath).toLowerCase()];
-    if (relative(resolve(SRC), clipPath).startsWith('..')) {
-      errors.push(`${where}: "clip" must be inside the reactions folder.`);
-    } else if (!mime) {
-      errors.push(`${where}: "${r.clip}" is not a supported animation. Use .gif, .webp or .png/.apng `
-        + `(for an MP4 or other video, see "Converting a video" in reactions/README.md).`);
-    } else if (!existsSync(clipPath)) {
-      errors.push(`${where}: "${r.clip}" not found in the reactions folder.`);
-    }
+    ({ clipPath, mime } = readClip(r, where, errors));
   }
 
   let color = null;
@@ -279,6 +336,11 @@ export async function bundleReactions({ outDir = null } = {}) {
       }
     }
 
+    let also = [];
+    if (r.also !== undefined) {
+      also = readAlsoList(r.also, `${where} > also`, errors, warnings) ?? [];
+    }
+
     if (errors.length > before || !step) return;
 
     const lookAlikes = [];
@@ -308,10 +370,19 @@ export async function bundleReactions({ outDir = null } = {}) {
     out.push({
       ...shape(step, id, name),
       then: then ? { ...shape(then, `${id}--then`, `${name} (then)`), withinMs: Math.round(then.within * 1000) } : null,
+      also: also.map((a, i) => {
+        const alsoId = `${id}--also${i ? `-${i + 1}` : ''}`; // rock-on--also, rock-on--also-2, ...
+        return {
+          id: alsoId, name: `${name} (also${i ? ` ${i + 1}` : ''})`,
+          clip: a.clipPath ? `reactions/${alsoId}${extname(a.clipPath).toLowerCase()}` : '', mime: a.mime ?? '',
+          ...(a.text && { text: a.text }), ...(a.color && { color: a.color }),
+          placement: a.placement, layer: a.layer, size: a.size, _source: a.clipPath,
+        };
+      }),
     });
   });
 
-  const steps = out.flatMap((r) => (r.then ? [r, r.then] : [r])).filter((r) => r._source); // the ones with a file
+  const steps = out.flatMap((r) => [r, r.then, ...r.also].filter(Boolean)).filter((r) => r._source); // the ones with a file
   for (const r of steps) {
     const { size } = await stat(r._source);
     if (size > MAX_BYTES) errors.push(`${r.name}: "${basename(r._source)}" is ${(size / 1048576).toFixed(1)} MB; the limit is 20 MB. Make it shorter or smaller.`);
@@ -322,7 +393,7 @@ export async function bundleReactions({ outDir = null } = {}) {
     await mkdir(outDir, { recursive: true });
     for (const r of steps) await copyFile(r._source, join(outDir, basename(r.clip)));
     const strip = ({ _source, ...r }) => r;
-    const clean = out.map((r) => ({ ...strip(r), then: r.then ? strip(r.then) : null }));
+    const clean = out.map((r) => ({ ...strip(r), then: r.then ? strip(r.then) : null, also: r.also.map(strip) }));
     await writeFile(join(outDir, 'reactions.json'), JSON.stringify({ reactions: clean }, null, 2));
   }
   return { file, reactions: out, errors, warnings };

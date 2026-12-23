@@ -94,6 +94,7 @@ as you type, and underline mistakes.
 | `size` | no | Width as a fraction of the picture, 0.05 to 1. Not used for `full`. | 0.6 for `center`, 0.35 for corners, 0.3 for `near-hand`, 0.2 for `fingertip` |
 | `holdSeconds` | no | How long you must hold the gesture before it plays (0.2 to 3). Longer = fewer accidents. | 0.5 |
 | `then` | no | A second gesture and animation, for a [combo](#hold-and-combos). | |
+| `also` | no | More animations shown [at the same time](#more-animations-at-once): one, or a list of up to 3. | |
 
 `full` covers the whole picture (an animation with a different shape is cropped at the edges, not
 stretched).
@@ -113,9 +114,16 @@ stretched).
 | `point_up` | Only the index finger up |
 | `rock` | Index and little finger up, middle and ring folded |
 | `call_me` | Thumb and little finger out, the other three folded |
-| `ok` | Thumb and index fingertips touching, the other three up |
+| `ok` | Thumb and index fingertips touching, the other three up. One hand only: while a two-hand reaction is on, it waits until no second hand has been seen for a second (each hand of a 🙏 can look like an OK) |
 | `love_you` | "I love you" 🤟: thumb, index and little finger out, middle and ring folded |
-| `wave` | 👋 An open hand waving side to side (left, right, left). A moving gesture: it can't be held (`"seconds": "hold"`) or be a combo's second step |
+| `wave` | 👋 An open hand waving side to side (left, right, left), from the elbow or just the wrist. A moving gesture: it can't be held (`"seconds": "hold"`) or be a combo's second step |
+| `pray` | 🙏 Both hands up, palms pressed together. Hold it like any gesture |
+| `clap` | 👏 Clap twice: your palms meet and part, two times within about 1.5 seconds. Off-centre claps (palm to the middle of the other hand) count too. A moving gesture, like `wave` |
+
+`pray` and `clap` use **both hands**. While a reaction with one of them is switched on, the hand
+tracker follows two hands instead of one, which costs a little more only while both are in view.
+While your hands are close together, only the two-hand reactions can play: open palm, wave and the
+other one-hand reactions wait, so they can't take over while you clap or press your palms together.
 
 The peace sign is not in the list: CamStudio uses it to bring you back after you vanish.
 
@@ -197,6 +205,10 @@ plays, or within 2 seconds after it ends, and the second animation replaces the 
 Hold your palm open: a fireball sits on your hand. Close your hand into a fist: **boom** across the
 whole picture. If you don't make the second gesture, nothing more happens.
 
+The second gesture belongs to the combo: while the combo waits for it, and after the boom until you
+open your hand again, it starts no other reaction (so a fist reaction like an aura doesn't follow the
+boom while you are still holding the fist).
+
 `then` takes the same fields as a reaction (`gesture`, `clip`, `seconds`, `placement`, `layer`,
 `size`, `holdSeconds`), except `name` and another `then`, plus:
 
@@ -208,6 +220,31 @@ whole picture. If you don't make the second gesture, nothing more happens.
 - The second gesture must differ from the first. It may be the same as another reaction's gesture:
   right after the first step, the combo gets it.
 - A combo costs no more than two separate reactions: the same hand tracking, two animations.
+
+### More animations at once
+
+`also` shows more animations (or texts) together with the first, for as long as it plays. For
+example, concert lights behind you and a dancing dog in one corner:
+
+```json
+{
+  "name": "Rock on", "gesture": "rock", "clip": "examples/stage-lights.webp", "seconds": 3,
+  "placement": "full", "layer": "behind",
+  "also": { "clip": "dog-dance.webp", "placement": "bottom-right", "size": 0.15 }
+}
+```
+
+For a dog in both corners, give a list (up to 3):
+
+```json
+"also": [
+  { "clip": "dog-dance.webp", "placement": "bottom-left", "size": 0.15 },
+  { "clip": "dog-dance.webp", "placement": "bottom-right", "size": 0.15 }
+]
+```
+
+Each one takes `clip` (or `text` and `color`), `placement`, `layer` and `size`. Their timing comes
+from the reaction they belong to.
 
 ---
 
