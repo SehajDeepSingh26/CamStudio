@@ -45,6 +45,7 @@ const COOLDOWN_MS = 1000;     // quiet time after a reaction finishes
 // Two hands (only tracked while a "pray" or "clap" reaction is on). Distances in hand sizes.
 const PRAY_GAP = 1.0;         // palms pressed together: their centres are closer than this...
 const PRAY_TIPS = 0.9;        // ...and so are the middle fingertips
+const TWO_HAND_GRACE_MS = 350; // a two-hand gesture may drop out this long: touching hands often blur for a moment
 const CLAP_MEET = 1.0;        // palms closer than this = the hands meet (an off-centre clap, palm to the middle
                               // of the other hand, counts too)
 const CLAP_APART = 1.25;      // farther than this = apart again, ready for the next clap
@@ -387,9 +388,13 @@ export class ComboWatch<T extends ReactionStep & { withinMs: number }> {
 }
 
 /**
- * Spots a wave: an open hand (at least three fingers up) whose palm swings sideways at least
- * WAVE_SWINGS times, changing direction each time, within WAVE_WINDOW_MS. Distances are in hand
- * sizes, so it works near or far from the camera. Feed it every hand reading.
+ * Spots a wave: an open hand whose fingertips swing sideways at least WAVE_SWINGS times, changing
+ * direction each time, within WAVE_WINDOW_MS. Distances are in hand sizes, so it works near or far
+ * from the camera. Feed it every hand reading.
+ *
+ * It follows the middle fingertip rather than the palm, so a wave from the wrist (palm nearly still,
+ * fingers swinging) counts as well as one from the elbow. A waving hand blurs, so "open" is lenient:
+ * at least two fingers clearly up and no more than one folded.
  */
 export class WaveTracker {
   private path: { t: number; x: number }[] = [];
