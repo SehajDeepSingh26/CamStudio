@@ -33,7 +33,7 @@ function install(): void {
   const segmenter = new Segmenter();
   const gestures = new SnapDetector();
   const reactions = new Reactions(() => settings, () => assetBase);
-  gestures.onHand = (lm, w, h, t) => reactions.onHand(lm, w, h, t);
+  gestures.onHand = (lm, w, h, t, second) => reactions.onHand(lm, w, h, t, second);
   const preview = new PreviewOverlay();
   const originalGetUserMedia = MediaDevices.prototype.getUserMedia;
   const originalGetDisplayMedia = MediaDevices.prototype.getDisplayMedia;

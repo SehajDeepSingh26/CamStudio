@@ -10,6 +10,8 @@
  *   ComboWatch      listens for a combo's second gesture (e.g. fist after open palm), which only
  *                   has to be held briefly because it is a quick move.
  *   WaveTracker     spots a wave: an open hand swinging left, right, left.
+ *   ClapTracker     spots a clap: both hands meeting and parting twice.
+ *   palmsTogether() both hands up with the palms pressed together (🙏).
  *
  * All distances are measured relative to the size of the hand, so it works near or far from the
  * camera, and in 3D (MediaPipe also estimates depth), so a finger pointing at the camera still
@@ -40,6 +42,18 @@ const WAVE_WINDOW_MS = 1600;  // ...within this long
 const WAVE_LOST_MS = 300;     // the hand may blur out of tracking this long mid-wave
 const WAVE_QUIET_MS = 1500;   // after a wave, the next one counts only after this long
 const COOLDOWN_MS = 1000;     // quiet time after a reaction finishes
+// Two hands (only tracked while a "pray" or "clap" reaction is on). Distances in hand sizes.
+const PRAY_GAP = 1.0;         // palms pressed together: their centres are closer than this...
+const PRAY_TIPS = 0.9;        // ...and so are the middle fingertips
+const CLAP_MEET = 1.0;        // palms closer than this = the hands meet (an off-centre clap, palm to the middle
+                              // of the other hand, counts too)
+const CLAP_APART = 1.25;      // farther than this = apart again, ready for the next clap
+const CLAP_CLOSE = 3.0;       // the hands blur out of tracking while closing in from this close = they met
+const CLAP_MERGE_MS = 300;    // ...within this long
+const CLAP_MIN_MS = 150;      // two meets closer together than this are the same clap seen twice
+const CLAPS = 2;              // meet this many times...
+const CLAP_WINDOW_MS = 1500;  // ...within this long
+const CLAP_QUIET_MS = 1500;   // after a clap, the next one counts only after this long
 // -------------------------------------------------------------------------------------------
 
 export interface Point { x: number; y: number; z?: number }
@@ -54,6 +68,9 @@ export interface HandShape {
   touch: (a: Finger, b: Finger) => { gap: number; out: number }; // see touchOf() below
   center: Point;                            // middle of the palm, 0..1 in the camera picture
   span: { x: number; y: number };           // the hand's size as a fraction of the picture's width / height
+  tips: Record<Finger, Point>;              // fingertips, 0..1 in the camera picture
+  wrist: Point;
+  other: HandShape | null;                  // your other hand, when both are tracked (set by the caller)
 }
 
 const TIP: Record<Finger, number> = { thumb: 4, index: 8, middle: 12, ring: 16, pinky: 20 };
@@ -128,7 +145,35 @@ export function measureHand(lm: Point[], w: number, h: number): HandShape {
     },
     center: { x: pc.x, y: pc.y },
     span: { x: size / w, y: size / h },
+    tips: Object.fromEntries((Object.keys(TIP) as Finger[]).map((f) => [f, { x: lm[TIP[f]].x, y: lm[TIP[f]].y }])) as Record<Finger, Point>,
+    wrist: { x: lm[0].x, y: lm[0].y },
+    other: null,
   };
+}
+
+/** Distance between two points of two hands (0..1 in the picture), in hand sizes. */
+function apart(a: HandShape, b: HandShape, p: Point, q: Point): number {
+  const sx = (a.span.x + b.span.x) / 2, sy = (a.span.y + b.span.y) / 2;
+  return Math.hypot((p.x - q.x) / sx, (p.y - q.y) / sy);
+}
+
+/** How far apart your two palms are, in hand sizes (Infinity with one hand). */
+export function palmGap(shape: HandShape): number {
+  return shape.other ? apart(shape, shape.other, shape.center, shape.other.center) : Infinity;
+}
+
+/**
+ * Both hands up with the palms pressed together (🙏): neither hand is a fist (pressed fingers seen
+ * edge-on are often "unclear", so only folded ones count against it), both point up, and the palms
+ * and fingertips are close together.
+ */
+export function palmsTogether(shape: HandShape): boolean {
+  const o = shape.other;
+  if (!o) return false;
+  const open = (s: HandShape) => (['index', 'middle', 'ring', 'pinky'] as Finger[]).filter((f) => s.fingers[f] !== 'down').length >= 3;
+  const upright = (s: HandShape) => s.tips.middle.y < s.wrist.y;
+  return open(shape) && open(o) && upright(shape) && upright(o)
+    && palmGap(shape) < PRAY_GAP && apart(shape, o, shape.tips.middle, o.tips.middle) < PRAY_TIPS;
 }
 
 /**
@@ -151,13 +196,15 @@ export function describeShape(shape: HandShape): string {
     : t.gap < TOUCH ? 'thumb + index touch inside the hand (not counted)' : 'thumb + index apart';
   // For fingers it can't call, add the numbers, so a misread finger can be tuned.
   const one = (k: Finger) => (f[k] === 'unclear' ? `${k} unclear [${shape.why[k]}]` : `${k} ${f[k]}`);
+  const hands = shape.other ? `; 2 hands, palms ${palmsTogether(shape) ? 'together' : 'apart'} [gap ${palmGap(shape).toFixed(2)}]` : '';
   return `${(['thumb', 'index', 'middle', 'ring', 'pinky'] as Finger[]).map(one).join(', ')} `
-    + `(thumb points ${shape.thumbPoints}; ${touching} [gap ${t.gap.toFixed(2)}, out ${t.out.toFixed(2)}])`;
+    + `(thumb points ${shape.thumbPoints}; ${touching} [gap ${t.gap.toFixed(2)}, out ${t.out.toFixed(2)}]${hands})`;
 }
 
 /** Does this hand shape satisfy the rule? */
 export function matches(rule: GestureRule, shape: HandShape): boolean {
-  if (rule.motion) return false; // a moving gesture is never a still shape (see WaveTracker)
+  if (rule.motion) return false; // a moving gesture is never a still shape (see WaveTracker, ClapTracker)
+  if (rule.together && !palmsTogether(shape)) return false;
   for (const [f, want] of Object.entries(rule.fingers) as [Finger, string][]) {
     if (want !== 'any' && shape.fingers[f] !== want) return false;
   }
@@ -177,7 +224,8 @@ export function matches(rule: GestureRule, shape: HandShape): boolean {
 export function specificity(rule: GestureRule): number {
   return Object.values(rule.fingers).filter((w) => w !== 'any').length
     + (rule.thumbPoints ? 1 : 0)
-    + (rule.touching ? 10 : 0);
+    + (rule.touching ? 10 : 0)
+    + (rule.together ? 20 : 0); // both hands pressed together beats an open palm, which each hand also is
 }
 
 /** Decides when a reaction fires. Feed it one hand reading at a time. */
@@ -348,5 +396,50 @@ export class WaveTracker {
 
   reset(): void {
     this.path = [];
+  }
+}
+
+/**
+ * Spots a clap: your two palms meet and part CLAPS times within CLAP_WINDOW_MS. A meet is the palms
+ * coming closer than CLAP_MEET, or, as the tracker often loses touching hands (it sees one blurred
+ * hand, or none), the hands dropping out of tracking right after closing in. Needs both hands
+ * tracked. Feed it every reading, also when no hand is seen.
+ */
+export class ClapTracker {
+  private meets: number[] = [];
+  private ready = false; // the hands were seen apart since the last meet
+  private lastPair: { t: number; gap: number; closing: boolean } | null = null;
+  private quietUntil = 0;
+
+  /** Returns true on the reading that completes a clap. */
+  feed(shape: HandShape | null, t: number): boolean {
+    if (t < this.quietUntil) return false;
+    let met = false;
+    if (shape?.other) {
+      const gap = palmGap(shape);
+      const prev = this.lastPair;
+      this.lastPair = { t, gap, closing: !!prev && t - prev.t < CLAP_MERGE_MS && gap < prev.gap };
+      if (gap > CLAP_APART) this.ready = true;
+      else if (gap < CLAP_MEET && this.ready) met = true;
+    } else if (this.ready && this.lastPair && t - this.lastPair.t < CLAP_MERGE_MS
+      && this.lastPair.gap < CLAP_CLOSE && (this.lastPair.closing || this.lastPair.gap < CLAP_APART)) {
+      met = true; // the hands blurred out of tracking as they met
+    }
+    if (!met) return false;
+    this.ready = false;
+    const last = this.meets[this.meets.length - 1];
+    if (last !== undefined && t - last < CLAP_MIN_MS) return false;
+    this.meets = this.meets.filter((m) => t - m <= CLAP_WINDOW_MS);
+    this.meets.push(t);
+    if (this.meets.length < CLAPS) return false;
+    this.meets = [];
+    this.quietUntil = t + CLAP_QUIET_MS;
+    return true;
+  }
+
+  reset(): void {
+    this.meets = [];
+    this.ready = false;
+    this.lastPair = null;
   }
 }

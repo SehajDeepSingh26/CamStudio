@@ -52,6 +52,20 @@ export interface ReactionStep {
 /** One reaction, as written by the build into dist/reactions/reactions.json. */
 export interface ReactionDef extends ReactionStep {
   then: FollowUp | null; // a combo's second step, e.g. open palm (fireball) then fist (boom)
+  also?: Extra[];        // more animations shown at the same time, e.g. a dancing dog in each corner
+}
+
+/** An extra animation (or text) that plays alongside a reaction's own, for as long as it does. */
+export interface Extra {
+  id: string;            // e.g. "rock-on--also", then "rock-on--also-2"
+  name: string;
+  clip: string;          // "" for text
+  mime: string;
+  text?: string;
+  color?: string;
+  placement: Placement;
+  layer: Layer;
+  size: number;
 }
 
 /**

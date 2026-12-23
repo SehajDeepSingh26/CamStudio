@@ -16,11 +16,12 @@
  * popped in).
  *
  * With a two-hand reaction on (pray or clap), your hands close together belong to it: while they are,
+ * the one-hand reactions (open palm, wave, ...) wait, so they can't steal the moment.
  * Reactions never play while you are vanished, frozen or in privacy mode.
  */
 import type { Settings } from '../shared/settings';
 import type { Extra, FollowUp, Placement, ReactionDef, ReactionsFile, ReactionStep } from '../shared/reactions';
-
+import { ClapTracker, ComboWatch, describeShape, matches, measureHand, palmGap, ReactionTrigger, snapStarting, WaveTracker, type HandShape, type Point } from './reaction-rules';
 
 const MAX_WIDTH = 480;       // frames are stored at most this wide (memory; they are small on screen anyway)
 const MAX_FRAMES = 90;       // longer animations keep every 2nd/3rd frame
@@ -134,6 +135,8 @@ export class Reactions {
   private clap = new ClapTracker();
   private last: { t: number; x: number; y: number; hands: number } | null = null; // previous palm position, in hand sizes
   private speed = 0;                                                // palm speed, hand sizes per second
+  private handsNearAt = -Infinity;     // when both palms were last seen close together
+  private twoHandsAt = -Infinity;      // when a second hand was last seen at all
   private playing: Playing | null = null;
   private hand: Point | null = null;   // palm centre, 0..1 in the camera picture
   private finger: Point | null = null; // index fingertip, 0..1 in the camera picture
@@ -149,7 +152,7 @@ export class Reactions {
     const on = this.enabled(s);
     const keep = new Set<string>();
     for (const def of on) {
-      for (const step of def.then ? [def, def.then] : [def]) { this.preload(step); keep.add(step.id); }
+      for (const step of [def, def.then, ...(def.also ?? [])]) if (step) { this.preload(step); keep.add(step.id); }
     }
     this.release(keep);
     return on.length > 0;
@@ -168,7 +171,7 @@ export class Reactions {
     return !!p && (p.def.layer === 'behind' || p.extras.some((x) => x.def.layer === 'behind'));
   }
 
-  }
+  /** True if a switched-on reaction needs both hands (pray or clap), so the tracker must follow two. */
   needsTwoHands(s: Settings): boolean {
     return this.enabled(s).some((d) => [d, d.then].some((x) => !!x && twoHanded(x)));
   }
@@ -197,7 +200,13 @@ export class Reactions {
     this.track(seen, t);
     const steady = this.speed <= STEADY_MAX;
     if (seen) this.logReading(seen, t, steady);
-    const waved = this.wave.feed(seen, t);
+    // Both hands close together, with a two-hand reaction on: only the two-hand reactions count now.
+  private last: { t: number; x: number; y: number; hands: number } | null = null; // previous palm position, in hand sizes
+    if (shape?.other) this.twoHandsAt = t;
+    const twoHandsOnly = t - this.handsNearAt < HANDS_LINGER_MS && ready.some(twoHanded);
+    if (twoHandsOnly) this.wave.reset(); // clapping swings your hand left and right too
+    const waved = !twoHandsOnly && this.wave.feed(seen, t);
+    const clapped = this.clap.feed(seen, t);
 
     // A "hold" reaction lasts while you keep its gesture, then fades out.
     const p = this.playing;
@@ -210,10 +219,13 @@ export class Reactions {
         p.end = Math.min(p.end, now + FADE_OUT_MS);
       }
     }
-    // A combo's second gesture replaces the first animation straight away.
+    // A combo's second gesture replaces the first animation straight away. That gesture belongs to
+    // the combo: while it waits, and until you let go after it fired, it starts nothing else (the
+    // fist that made the boom must not start the aura when the boom ends).
     const next = this.combo.feed(seen, t);
     if (next) {
       this.trigger.forget(); // you clearly let go of the first gesture
+      this.trigger.holdOff(next.rule, t);
       this.start(next, now, t);
       return;
     }
@@ -225,19 +237,26 @@ export class Reactions {
     if (moveDef && this.trigger.canStart(t)) {
       console.info(`[CamStudio] Reaction "${moveDef.name}" triggered (${moved})`);
       this.trigger.reset();
-      this.start(waveDef, now, t);
+      this.start(moveDef, now, t);
       return;
     }
-    const def = this.trigger.feed(seen, t, ready, steady);
+    let candidates = twoHandsOnly ? ready.filter(twoHanded) : ready;
+    if (t - this.twoHandsAt < ALONE_MS) candidates = candidates.filter((d) => !d.rule.oneHand);
+    const def = this.trigger.feed(seen, t, candidates, steady);
     if (def) this.start(def, now, t);
   }
 
-  /** Keeps the palm's speed up to date (in hand sizes per second, so distance doesn't matter). */
+  /**
+   * Keeps the palm's speed up to date (in hand sizes per second, so distance doesn't matter). With
+   * both hands in view it follows the point between them: with your palms together, which hand the
+   * tracker calls the first can swap, and that jump isn't a movement.
+   */
   private track(shape: HandShape | null, t: number): void {
     if (!shape) { this.last = null; this.speed = 0; return; }
-    const at = { t, x: shape.center.x / shape.span.x, y: shape.center.y / shape.span.y };
+    const o = shape.other;
+    const c = o ? { x: (shape.center.x + o.center.x) / 2, y: (shape.center.y + o.center.y) / 2 } : shape.center;
+    const at = { t, x: c.x / shape.span.x, y: c.y / shape.span.y, hands: o ? 2 : 1 };
     const dt = this.last ? t - this.last.t : 0;
-    if (this.last && dt > 0 && dt < 400) {
       const v = (Math.hypot(at.x - this.last.x, at.y - this.last.y) / dt) * 1000;
       this.speed = this.speed * 0.4 + v * 0.6; // a little smoothing against tracking jitter
     } else {
@@ -259,10 +278,19 @@ export class Reactions {
     if (now >= p.end) { this.finish(now); return; }
     if (p.def.layer === 'behind' && !(person && personAt)) return;
 
+    // Behind you first, then you (from your cut-out), then the rest on top.
+    for (const x of behind) this.drawShown(ctx, x, p, now, W, H, s.mirror, personAt);
+    if (behind.length) ctx.drawImage(person!, personAt!.x, personAt!.y, personAt!.width, personAt!.height);
+    for (const x of shown) if (x.def.layer !== 'behind') this.drawShown(ctx, x, p, now, W, H, s.mirror, personAt);
+  }
+
+  /** Draws one animation of the playing reaction `p` (its own, or its "also"), fading with it. */
+  private drawShown(ctx: CanvasRenderingContext2D, x: Shown, p: Playing, now: number, W: number, H: number,
+    mirror: boolean, personAt: Rect | null): void {
     const elapsed = now - p.start;
-    const t = p.clip.sticker ? Math.min(elapsed, p.clip.total - 1) : elapsed % p.clip.total;
-    const index = Math.max(0, p.clip.ends.findIndex((end) => t < end));
-    const frame = p.clip.frames[index];
+    const t = x.clip.sticker ? Math.min(elapsed, x.clip.total - 1) : elapsed % x.clip.total;
+    const index = Math.max(0, x.clip.ends.findIndex((end) => t < end));
+    const frame = x.clip.frames[index];
 
     const to = this.follows(p.def);
     if (to) {

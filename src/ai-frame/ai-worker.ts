@@ -22,6 +22,9 @@ const base = new URL('./', location.href).href;   // chrome-extension://<id>/
 
 let person: ImageSegmenter | null = null;
 let hand: HandLandmarker | null = null;
+let handCount = 1;                 // hands the model follows now
+let changing = false;              // switching between one and two hands
+let cannotChange = 0;              // a hand count that failed to switch to (stay as we are)
 let loading: Promise<{ delegate: Delegate; model: string }> | null = null;
 let lastT = 0;
 
@@ -57,7 +60,7 @@ async function load(kind: Kind): Promise<{ delegate: Delegate; model: string }> 
   return { delegate, model: HAND_MODEL_FILE.split('/').pop()! };
 }
 
-function run(m: { kind: Kind; t: number; w: number; h: number; frame: ImageBitmap }): void {
+function run(m: { kind: Kind; t: number; w: number; h: number; frame: ImageBitmap; hands?: number }): void {
   const { kind, w, h, frame } = m;
   const t = (lastT = Math.max(lastT + 1, m.t)); // MediaPipe needs strictly increasing timestamps
   try {
@@ -75,8 +78,20 @@ function run(m: { kind: Kind; t: number; w: number; h: number; frame: ImageBitma
       scope.postMessage({ type: 'result', kind, t: m.t, w, h, data: out }, out ? [out.buffer] : []);
     } else {
       if (!hand) throw new Error('hand model not loaded');
-      const lm = hand.detectForVideo(frame, t).landmarks[0];
-      scope.postMessage({ type: 'result', kind, t: m.t, w, h, hand: lm ? lm.map(({ x, y, z }) => ({ x, y, z })) : null });
+      const want = m.hands === 2 ? 2 : 1;
+      if (want !== handCount && want !== cannotChange) {
+        // Following one hand or two: switch the model, and skip frames until it's done.
+        if (!changing) {
+          changing = true;
+          hand.setOptions({ numHands: want })
+            .then(() => { handCount = want; }, () => { cannotChange = want; })
+            .finally(() => { changing = false; });
+        }
+        scope.postMessage({ type: 'result', kind, t: m.t, w, h, hand: null, skipped: true });
+        return;
+      }
+      const hands = hand.detectForVideo(frame, t).landmarks.map((lm) => lm.map(({ x, y, z }) => ({ x, y, z })));
+      scope.postMessage({ type: 'result', kind, t: m.t, w, h, hand: hands[0] ?? null, hands });
     }
   } catch (err) {
     scope.postMessage({ type: 'error', kind, error: message(err) });

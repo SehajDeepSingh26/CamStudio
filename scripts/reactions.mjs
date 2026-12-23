@@ -65,7 +65,7 @@ function readGesture(g, presets, where, errors) {
       return null;
     }
     const fingers = Object.fromEntries(FINGERS.map((f) => [f, p.fingers[f] ?? 'any']));
-    return { rule: { fingers, ...(p.thumbPoints && { thumbPoints: p.thumbPoints }), ...(p.touching && { touching: p.touching }), ...(p.motion && { motion: p.motion }) }, label: p.label };
+    return { rule: { fingers, ...(p.thumbPoints && { thumbPoints: p.thumbPoints }), ...(p.touching && { touching: p.touching }), ...(p.together && { together: true }), ...(p.motion && { motion: p.motion }), ...(p.oneHand && { oneHand: true }) }, label: p.label };
   }
   if (!g || typeof g !== 'object' || Array.isArray(g)) {
     errors.push(`${where}: "gesture" must be a ready-made name (e.g. "thumbs_up") or a finger rule like { "fingers": { "index": "up", ... } }.`);
