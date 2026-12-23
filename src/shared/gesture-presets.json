@@ -32,7 +32,8 @@
   "ok": {
     "label": "OK",
     "fingers": { "thumb": "any", "index": "any", "middle": "up", "ring": "up", "pinky": "up" },
-    "touching": ["thumb", "index"]
+    "touching": ["thumb", "index"],
+    "oneHand": true
   },
   "love_you": {
     "label": "I love you",

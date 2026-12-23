@@ -17,6 +17,7 @@
  *
  * With a two-hand reaction on (pray or clap), your hands close together belong to it: while they are,
  * the one-hand reactions (open palm, wave, ...) wait, so they can't steal the moment.
+ *
  * Reactions never play while you are vanished, frozen or in privacy mode.
  */
 import type { Settings } from '../shared/settings';
@@ -36,6 +37,10 @@ const SNAP_QUIET_MS = 700;   // with the snap on: no reactions this long after a
 const READING_LOG_MS = 2000; // how often the console may say what hand shape it sees...
 const BUSY_LOG_MS = 500;     // ...and while a reaction plays or a combo waits for its second gesture
 const STEADY_MAX = 2.5;      // a hand moving faster than this (hand sizes per second) can't start a reaction
+const HANDS_NEAR = 3;        // both palms closer than this (in hand sizes) = a two-hand gesture may be on its way...
+const HANDS_LINGER_MS = 500; // ...and the one-hand reactions keep waiting this long after (touching hands blur)
+const ALONE_MS = 1000;       // a "one hand only" gesture (OK) counts only once no second hand was seen this long:
+                             // pressed or clasped hands often merge into one tracked hand for a while
 const TEXT_MS = 2500;        // a text sticker shows this long unless "seconds" says otherwise
 const POP_MS = 300;          // ...after popping in over this long
 const TEXT_HEIGHT = 0.16;    // a text sticker's height as a fraction of the picture (0.26 in the centre)
@@ -201,7 +206,7 @@ export class Reactions {
     const steady = this.speed <= STEADY_MAX;
     if (seen) this.logReading(seen, t, steady);
     // Both hands close together, with a two-hand reaction on: only the two-hand reactions count now.
-  private last: { t: number; x: number; y: number; hands: number } | null = null; // previous palm position, in hand sizes
+    if (seen && palmGap(seen) < HANDS_NEAR) this.handsNearAt = t;
     if (shape?.other) this.twoHandsAt = t;
     const twoHandsOnly = t - this.handsNearAt < HANDS_LINGER_MS && ready.some(twoHanded);
     if (twoHandsOnly) this.wave.reset(); // clapping swings your hand left and right too
@@ -211,7 +216,7 @@ export class Reactions {
     // A "hold" reaction lasts while you keep its gesture, then fades out.
     const p = this.playing;
     if (p?.def.seconds === 'hold') {
-      const held = !!seen && matches(p.def.rule, seen);
+      const held = !!seen && matches(p.def.rule, seen) && (!twoHandsOnly || twoHanded(p.def));
       if (held) p.heldAt = t;
       if (!held && t - p.heldAt > HOLD_GRACE_MS && !p.ending) {
         p.ending = true;
@@ -257,6 +262,9 @@ export class Reactions {
     const c = o ? { x: (shape.center.x + o.center.x) / 2, y: (shape.center.y + o.center.y) / 2 } : shape.center;
     const at = { t, x: c.x / shape.span.x, y: c.y / shape.span.y, hands: o ? 2 : 1 };
     const dt = this.last ? t - this.last.t : 0;
+    if (this.last && this.last.hands !== at.hands) {
+      // a hand came or went: the point jumps, so keep the speed as it was
+    } else if (this.last && dt > 0 && dt < 400) {
       const v = (Math.hypot(at.x - this.last.x, at.y - this.last.y) / dt) * 1000;
       this.speed = this.speed * 0.4 + v * 0.6; // a little smoothing against tracking jitter
     } else {
@@ -276,7 +284,9 @@ export class Reactions {
     const p = this.playing;
     if (!p) return;
     if (now >= p.end) { this.finish(now); return; }
-    if (p.def.layer === 'behind' && !(person && personAt)) return;
+    const shown: Shown[] = [p, ...p.extras];
+    const behind = shown.filter((x) => x.def.layer === 'behind');
+    if (behind.length && !(person && personAt)) return;
 
     // Behind you first, then you (from your cut-out), then the rest on top.
     for (const x of behind) this.drawShown(ctx, x, p, now, W, H, s.mirror, personAt);
@@ -292,7 +302,7 @@ export class Reactions {
     const index = Math.max(0, x.clip.ends.findIndex((end) => t < end));
     const frame = x.clip.frames[index];
 
-    const to = this.follows(p.def);
+    const to = this.follows(x.def);
     if (to) {
       x.at = x.at ? { x: x.at.x + (to.x - x.at.x) * FOLLOW, y: x.at.y + (to.y - x.at.y) * FOLLOW } : to;
     }
