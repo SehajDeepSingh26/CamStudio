@@ -162,6 +162,7 @@ export class Pipeline {
 
     if (s.gestureSnap || reactionsOn) {
       this.gestures.ensureLoaded(this.getAssetBase());
+      this.gestures.setHands(reactionsOn && this.reactions.needsTwoHands(s) ? 2 : 1); // pray / clap need both hands
       // snap while visible, peace sign while hidden; the hand is also passed on to reactions
       const hit = this.gestures.update(v, now, s.snapHidden, s.gestureSnap);
       if (hit) {

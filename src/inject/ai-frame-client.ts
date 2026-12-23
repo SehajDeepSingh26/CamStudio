@@ -20,6 +20,8 @@ export interface AiResult {
   h: number;
   data?: Float32Array | null; // person: confidence per pixel (w * h)
   hand?: { x: number; y: number; z: number }[] | null; // hand: 21 landmarks, or null = no hand
+  hands?: { x: number; y: number; z: number }[][];     // hand: every hand seen (up to two)
+  skipped?: boolean;                                    // hand: not looked at (switching hand count)
 }
 
 const START_TIMEOUT_MS = 10_000;
@@ -121,7 +123,7 @@ export async function loadInFrame(assetBase: string, kind: AiKind,
  * Sends a copy of `source` to the helper frame. Skipped (returns false) while the helper already has
  * IN_FLIGHT frames of this kind to work on, so frames never pile up.
  */
-export function sendToFrame(kind: AiKind, source: HTMLCanvasElement, t: number): boolean {
+export function sendToFrame(kind: AiKind, source: HTMLCanvasElement, t: number, extra: { hands?: number } = {}): boolean {
   const win = frame?.contentWindow;
   if (!win) return false;
   const now = performance.now();
@@ -136,6 +138,6 @@ export function sendToFrame(kind: AiKind, source: HTMLCanvasElement, t: number):
   stage.getContext('2d')!.drawImage(source, 0, 0);
   const bitmap = stage.transferToImageBitmap(); // a snapshot of this exact frame, handed over without copying again
   pending.push(now);
-  win.postMessage({ camstudioAi: 1, type: 'run', kind, t, w, h, frame: bitmap }, origin, [bitmap]);
+  win.postMessage({ camstudioAi: 1, type: 'run', kind, t, w, h, ...extra, frame: bitmap }, origin, [bitmap]);
   return true;
 }

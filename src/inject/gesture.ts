@@ -71,6 +71,11 @@ export class SnapDetector {
   private input = document.createElement('canvas');
   private lastRun = 0;
   private cooldownUntil = 0;
+  private wantHands = 1;         // hands to follow: 2 only while a pray / clap reaction is on
+  private modelHands = 1;        // what the hand model is set to now
+  private changingHands = false; // the model is switching between one and two hands
+  private noTwoHands = false;    // switching failed once: stay with one hand
+  private primaryAt: Landmark | null = null; // where the hand we follow was, to keep following it
   private lastDiagnosticAt = -Infinity;
   private warnedMissingAssetBase = false;
 
@@ -89,8 +94,53 @@ export class SnapDetector {
   private jump = 0;              // the same over just the last frame
   private atEdge = false;        // the hand touched the edge of the picture when last seen
 
-  /** Every hand reading (null = no hand), for reactions. `t` is when the frame was taken. */
-  onHand: ((lm: Landmark[] | null, w: number, h: number, t: number) => void) | null = null;
+  /**
+   * Every hand reading (null = no hand), for reactions, plus your other hand when two are followed.
+   * `t` is when the frame was taken.
+   */
+  onHand: ((lm: Landmark[] | null, w: number, h: number, t: number, second: Landmark[] | null) => void) | null = null;
+
+  /**
+   * Follow one hand, or two (for two-hand reactions like pray and clap). Two hands cost more only
+   * while both are in view; snap and peace sign always use the same one hand.
+   */
+  setHands(n: 1 | 2): void {
+    this.wantHands = this.noTwoHands ? 1 : n;
+  }
+
+  /**
+   * Of the hands seen, the one we follow (the one nearest where it was last time, so a second hand
+   * coming into view doesn't take over) and the other one.
+   */
+  private pick(all: Landmark[][]): [Landmark[] | undefined, Landmark[] | null] {
+    if (!all.length) { this.primaryAt = null; return [undefined, null]; }
+    let k = 0;
+    const at = this.primaryAt;
+    if (all.length > 1 && at) {
+      const d = (lm: Landmark[]) => Math.hypot(lm[9].x - at.x, lm[9].y - at.y); // middle knuckle
+      k = d(all[1]) < d(all[0]) ? 1 : 0;
+    }
+    this.primaryAt = { x: all[k][9].x, y: all[k][9].y };
+    return [all[k], all.length > 1 ? all[1 - k] : null];
+  }
+
+  /** Switches the hand model between one and two hands (it takes a moment; frames are skipped meanwhile). */
+  private changeHands(): void {
+    if (this.changingHands || !this.model) return;
+    const n = this.wantHands;
+    this.changingHands = true;
+    this.model.setOptions({ numHands: n })
+      .then(() => {
+        this.modelHands = n;
+        this.log('info', `[CamStudio] Hand tracking: following ${n === 2 ? 'both hands' : 'one hand'}`);
+      })
+      .catch((err) => {
+        this.noTwoHands = true;
+        this.wantHands = this.modelHands;
+        this.log('warn', '[CamStudio] Hand tracking: could not follow two hands, staying with one:', err);
+      })
+      .finally(() => (this.changingHands = false));
+  }
 
   private log(level: 'info' | 'warn', message: string, detail?: unknown): void {
     console[level](message, detail ?? '');
@@ -164,19 +214,21 @@ export class SnapDetector {
     if (this.status !== 'ready' || (!this.model && !this.inFrame) || !video.videoWidth) return null;
     if (this.inFrame) return this.updateFromFrame(video, now, hidden, snap);
     if (now < this.cooldownUntil || now - this.lastRun < DETECT_EVERY_MS) return null;
+    if (this.modelHands !== this.wantHands) { this.changeHands(); return null; }
     this.lastRun = now;
 
     const [w, h] = this.drawInput(video);
     let hand: Landmark[] | undefined;
+    let second: Landmark[] | null = null;
     try {
-      hand = this.model!.detectForVideo(this.input, now).landmarks[0];
+      [hand, second] = this.pick(this.model!.detectForVideo(this.input, now).landmarks);
     } catch (err) {
       this.status = 'failed';
       this.lastError = err instanceof Error ? err.message : String(err);
       this.log('warn', '[CamStudio] Hand tracking stopped:', err);
       return null;
     }
-    this.onHand?.(hand ?? null, w, h, now);
+    this.onHand?.(hand ?? null, w, h, now, second);
     if (!snap) return null;
     return this.judge(hand ? this.measure(hand, w, h) : null, now, hidden);
   }
@@ -185,15 +237,16 @@ export class SnapDetector {
   private updateFromFrame(video: HTMLVideoElement, now: number, hidden: boolean, snap: boolean): GestureHit | null {
     if (now >= this.cooldownUntil && now - this.lastRun >= DETECT_EVERY_MS) {
       this.drawInput(video);
-      if (sendToFrame('hand', this.input, now)) this.lastRun = now;
+      if (sendToFrame('hand', this.input, now, { hands: this.wantHands })) this.lastRun = now;
     }
     const results = this.frameResults.splice(0);
     for (const r of results) {
       // An answer already on its way when a gesture fired belongs to the cooldown: ignore it.
-      if (r.t < this.cooldownUntil) continue;
-      this.onHand?.(r.hand ?? null, r.w, r.h, r.t);
+      if (r.t < this.cooldownUntil || r.skipped) continue; // skipped: the helper was switching hand count
+      const [hand, second] = this.pick(r.hands ?? (r.hand ? [r.hand] : []));
+      this.onHand?.(hand ?? null, r.w, r.h, r.t, second);
       if (!snap) continue;
-      const hit = this.judge(r.hand ? this.measure(r.hand, r.w, r.h) : null, r.t, hidden);
+      const hit = this.judge(hand ? this.measure(hand, r.w, r.h) : null, r.t, hidden);
       if (hit) return hit;
     }
     return null;

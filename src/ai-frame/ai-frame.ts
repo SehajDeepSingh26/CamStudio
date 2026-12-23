@@ -43,7 +43,8 @@ window.addEventListener('message', (e) => {
     workerFor(m.kind).postMessage({ type: 'load', kind: m.kind });
   } else if (m.type === 'run' && m.frame instanceof ImageBitmap) {
     const { kind, t, w, h, frame } = m;
-    workerFor(kind).postMessage({ type: 'run', kind, t, w, h, frame }, [frame]);
+    const hands = m.hands === 2 ? 2 : 1;
+    workerFor(kind).postMessage({ type: 'run', kind, t, w, h, frame, hands }, [frame]);
   }
 });
 

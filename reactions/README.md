@@ -3,11 +3,12 @@
 Make a gesture on camera, and a short animation plays on your video for everyone in the call to see.
 For example: a thumbs up sends confetti across your picture, an "I love you" sign 🤟 makes hearts float
 up from your hand, a wave says "Hi!", and an open palm holds a fireball that explodes when you close your fist.
-A reaction can also be a text sticker ("BRB", "+1") or a laser pointer you draw with your fingertip.
+A reaction can also be a text sticker ("BRB", "+1").
 
-Reactions are **personal**. You add them to your own copy of CamStudio, build it, and load it in
-your browser. Your animations and your settings file stay on your computer and out of git, so
-pulling CamStudio updates never conflicts with them.
+CamStudio comes with a ready-made set in `reactions.json` (sad, fireball, idea, rock on, perfect,
+power up, hi, pray and clap) and its animations, so it works straight after a build. Change it
+freely in your own copy. Any new animation you add to this folder stays on your computer and out
+of git.
 
 ---
 
@@ -17,7 +18,7 @@ pulling CamStudio updates never conflicts with them.
 - [The reactions file](#the-reactions-file)
 - [Gestures](#gestures)
 - [Hold and combos](#hold-and-combos)
-- [Text and drawing](#text-and-drawing)
+- [Text stickers](#text-stickers)
 - [Animations](#animations)
 - [Using it in a call](#using-it-in-a-call)
 - [Troubleshooting](#troubleshooting)
@@ -85,16 +86,16 @@ as you type, and underline mistakes.
 |---|---|---|---|
 | `name` | yes | Shown in the popup. Each reaction needs a different name. | |
 | `gesture` | yes | A [ready-made gesture](#ready-made-gestures) such as `"thumbs_up"`, or [your own finger rule](#your-own-finger-rule). | |
-| `clip` | one of `clip`, `text`, `draw` | Your animation file, relative to the `reactions` folder. `.gif`, `.webp`, `.png` or `.apng`. | |
+| `clip` | one of `clip`, `text` | Your animation file, relative to the `reactions` folder. `.gif`, `.webp`, `.png` or `.apng`. | |
 | `text` | | A [text sticker](#text-stickers) instead of an animation, e.g. `"BRB"` (up to 40 characters, emoji welcome). | |
-| `draw` | | [Draw with your fingertip](#laser-pointer-and-air-pen) instead: `"laser"` or `"pen"`. | |
-| `color` | no | Sticker or line colour, like `"#ff3b6b"`. Only for `text` and `draw`. | purple sticker, red laser, cyan pen |
+| `color` | no | Sticker colour, like `"#ff3b6b"`. Only for `text`. | purple |
 | `seconds` | no | How long it shows (0.5 to 10). Shorter animations loop to fill the time. `"hold"` = for as long as you hold the gesture (see [Hold and combos](#hold-and-combos)). | Plays the animation once (1–5 s) |
 | `placement` | no | Where it appears: `full`, `center`, `top-left`, `top-right`, `bottom-left`, `bottom-right`, `near-hand` (follows your hand), or `fingertip` (sits on your index fingertip and follows it). | `full` |
 | `layer` | no | `front` draws it over you. `behind` puts it behind you: you stay in front of the animation, like a moving background. | `front` |
 | `size` | no | Width as a fraction of the picture, 0.05 to 1. Not used for `full`. | 0.6 for `center`, 0.35 for corners, 0.3 for `near-hand`, 0.2 for `fingertip` |
 | `holdSeconds` | no | How long you must hold the gesture before it plays (0.2 to 3). Longer = fewer accidents. | 0.5 |
 | `then` | no | A second gesture and animation, for a [combo](#hold-and-combos). | |
+| `also` | no | More animations shown [at the same time](#more-animations-at-once): one, or a list of up to 3. | |
 
 `full` covers the whole picture (an animation with a different shape is cropped at the edges, not
 stretched).
@@ -114,9 +115,16 @@ stretched).
 | `point_up` | Only the index finger up |
 | `rock` | Index and little finger up, middle and ring folded |
 | `call_me` | Thumb and little finger out, the other three folded |
-| `ok` | Thumb and index fingertips touching, the other three up |
+| `ok` | Thumb and index fingertips touching, the other three up. One hand only: while a two-hand reaction is on, it waits until no second hand has been seen for a second (each hand of a 🙏 can look like an OK) |
 | `love_you` | "I love you" 🤟: thumb, index and little finger out, middle and ring folded |
-| `wave` | 👋 An open hand waving side to side (left, right, left). A moving gesture: it can't be held (`"seconds": "hold"`) or be a combo's second step |
+| `wave` | 👋 An open hand waving side to side (left, right, left), from the elbow or just the wrist. A moving gesture: it can't be held (`"seconds": "hold"`) or be a combo's second step |
+| `pray` | 🙏 Both hands up, palms pressed together. Hold it like any gesture |
+| `clap` | 👏 Clap twice: your palms meet and part, two times within about 1.5 seconds. Off-centre claps (palm to the middle of the other hand) count too. A moving gesture, like `wave` |
+
+`pray` and `clap` use **both hands**. While a reaction with one of them is switched on, the hand
+tracker follows two hands instead of one, which costs a little more only while both are in view.
+While your hands are close together, only the two-hand reactions can play: open palm, wave and the
+other one-hand reactions wait, so they can't take over while you clap or press your palms together.
 
 The peace sign is not in the list: CamStudio uses it to bring you back after you vanish.
 
@@ -198,6 +206,10 @@ plays, or within 2 seconds after it ends, and the second animation replaces the 
 Hold your palm open: a fireball sits on your hand. Close your hand into a fist: **boom** across the
 whole picture. If you don't make the second gesture, nothing more happens.
 
+The second gesture belongs to the combo: while the combo waits for it, and after the boom until you
+open your hand again, it starts no other reaction (so a fist reaction like an aura doesn't follow the
+boom while you are still holding the fist).
+
 `then` takes the same fields as a reaction (`gesture`, `clip`, `seconds`, `placement`, `layer`,
 `size`, `holdSeconds`), except `name` and another `then`, plus:
 
@@ -210,13 +222,36 @@ whole picture. If you don't make the second gesture, nothing more happens.
   right after the first step, the combo gets it.
 - A combo costs no more than two separate reactions: the same hand tracking, two animations.
 
+### More animations at once
+
+`also` shows more animations (or texts) together with the first, for as long as it plays. For
+example, concert lights behind you and a dancing dog in one corner:
+
+```json
+{
+  "name": "Rock on", "gesture": "rock", "clip": "examples/stage-lights.webp", "seconds": 3,
+  "placement": "full", "layer": "behind",
+  "also": { "clip": "dog-dance.webp", "placement": "bottom-right", "size": 0.15 }
+}
+```
+
+For a dog in both corners, give a list (up to 3):
+
+```json
+"also": [
+  { "clip": "dog-dance.webp", "placement": "bottom-left", "size": 0.15 },
+  { "clip": "dog-dance.webp", "placement": "bottom-right", "size": 0.15 }
+]
+```
+
+Each one takes `clip` (or `text` and `color`), `placement`, `layer` and `size`. Their timing comes
+from the reaction they belong to.
+
 ---
 
-## Text and drawing
+## Text stickers
 
-Both are drawn by CamStudio itself: no file to make, and they cost almost nothing to show.
-
-### Text stickers
+Drawn by CamStudio itself: no file to make, and they cost almost nothing to show.
 
 ```json
 { "name": "BRB", "gesture": "point_up", "text": "BRB" },
@@ -226,23 +261,6 @@ Both are drawn by CamStudio itself: no file to make, and they cost almost nothin
 The text pops in on a rounded label, shows for 2.5 seconds (or `seconds`), and works with
 `placement` (default `center`), `size`, `"seconds": "hold"` and combos. With `near-hand` it sits just
 above your hand, with `fingertip` just above your index fingertip. On a light `color` the letters turn dark so they stay readable.
-
-### Laser pointer and air pen
-
-```json
-{ "name": "Laser pointer", "gesture": "point_up", "draw": "laser" },
-{ "name": "Air pen", "gesture": "point_up", "draw": "pen", "color": "#ffd23f" }
-```
-
-Hold the gesture still for a moment, then move your hand: a glowing line follows your **index
-fingertip** for as long as you keep the gesture (up to a minute).
-
-- `laser`: a bright dot with a short trail that fades in half a second. For pointing at things.
-- `pen`: lines stay about 3 seconds, then fade. For circling or underlining something. You can
-  lower your hand and start another reaction while the lines fade.
-
-`seconds`, `placement`, `layer` and `size` don't apply, and a drawing can't be part of a combo.
-A pointing gesture (`point_up`) works best, because the line follows the index finger.
 
 ---
 
@@ -320,7 +338,7 @@ Open the call tab's console (F12 → Console, filter `CamStudio`) while you try:
 | You see | Meaning |
 |---|---|
 | `Reactions available: ...` | The list loaded. If yours is missing, rebuild and reload the extension. |
-| `Reaction "X" ready (N frames, ...)` | The animation decoded and the reaction is switched on. (`text "..."`, `laser` or `pen` for those.) |
+| `Reaction "X" ready (N frames, ...)` | The animation decoded and the reaction is switched on. (`text "..."` for a text sticker.) |
 | `Reactions: hand reads thumb up, index down, ...` | What CamStudio sees your fingers doing (shown when it changes). Compare it with your rule to see which finger is misread. |
 | `Reactions: snap pinch seen, reactions wait` | Your hand looked like the start of a snap, so reactions paused. |
 | `Reaction "X": ... seen, keep holding` | Your gesture was recognised; keep holding it. |

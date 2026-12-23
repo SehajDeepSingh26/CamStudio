@@ -32,7 +32,8 @@
   "ok": {
     "label": "OK",
     "fingers": { "thumb": "any", "index": "any", "middle": "up", "ring": "up", "pinky": "up" },
-    "touching": ["thumb", "index"]
+    "touching": ["thumb", "index"],
+    "oneHand": true
   },
   "love_you": {
     "label": "I love you",
@@ -42,5 +43,15 @@
     "label": "Wave",
     "fingers": { "thumb": "any", "index": "any", "middle": "any", "ring": "any", "pinky": "any" },
     "motion": "wave"
+  },
+  "pray": {
+    "label": "Pray / thank you",
+    "fingers": { "thumb": "any", "index": "any", "middle": "any", "ring": "any", "pinky": "any" },
+    "together": true
+  },
+  "clap": {
+    "label": "Clap",
+    "fingers": { "thumb": "any", "index": "any", "middle": "any", "ring": "any", "pinky": "any" },
+    "motion": "clap"
   }
 }
