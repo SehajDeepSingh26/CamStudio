@@ -1,0 +1,27 @@
+{
+  "$schema": "./reactions.schema.json",
+  "reactions": [
+    { "name": "Sad", "gesture": "thumbs_down", "clip": "sad.webp", "seconds": 3, "placement": "full" },
+    {
+      "name": "Fireball", "gesture": "open_palm", "clip": "fire-flame.webp", "seconds": "hold",
+      "placement": "near-hand", "size": 0.3,
+      "then": { "gesture": "fist", "clip": "anime-blush-death.gif", "placement": "full", "seconds": 2 }
+    },
+    { "name": "Idea", "gesture": "point_up", "clip": "examples/lightbulb.webp", "placement": "fingertip" },
+    {
+      "name": "Rock on", "gesture": "rock", "clip": "examples/stage-lights.webp", "seconds": 3, "placement": "full", "layer": "behind",
+      "also": [
+        { "clip": "dog-dance.webp", "placement": "bottom-left", "size": 0.15 },
+        { "clip": "dog-dance.webp", "placement": "bottom-right", "size": 0.15 }
+      ]
+    },
+    { "name": "Perfect", "gesture": "ok", "clip": "examples/perfect.webp", "placement": "top-right", "size": 0.4 },
+    {
+      "name": "Power up", "gesture": "fist", "clip": "examples/aura.webp", "seconds": "hold",
+      "placement": "full", "layer": "behind", "holdSeconds": 0.8
+    },
+    { "name": "Hi", "gesture": "wave", "clip": "examples/hi.webp", "placement": "near-hand", "size": 0.35 },
+    { "name": "Khaby", "gesture": "pray", "clip": "khaby.webp", "placement": "top-right", "size": 0.35 },
+    { "name": "Bahut badiya", "gesture": "clap", "clip": "clap.webp", "seconds": 3, "placement": "top-left", "size": 0.4 }
+  ]
+}

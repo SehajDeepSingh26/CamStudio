@@ -5,9 +5,10 @@ For example: a thumbs up sends confetti across your picture, an "I love you" sig
 up from your hand, a wave says "Hi!", and an open palm holds a fireball that explodes when you close your fist.
 A reaction can also be a text sticker ("BRB", "+1").
 
-Reactions are **personal**. You add them to your own copy of CamStudio, build it, and load it in
-your browser. Your animations and your settings file stay on your computer and out of git, so
-pulling CamStudio updates never conflicts with them.
+CamStudio comes with a ready-made set in `reactions.json` (sad, fireball, idea, rock on, perfect,
+power up, hi, pray and clap) and its animations, so it works straight after a build. Change it
+freely in your own copy. Any new animation you add to this folder stays on your computer and out
+of git.
 
 ---
 

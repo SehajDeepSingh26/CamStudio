@@ -3,10 +3,18 @@ dist
 public/wasm
 public/models
 
-# Your own reactions stay out of git, so pulling updates never conflicts with them.
-# Only the guide, the example and the editor schema are shared. See reactions/README.md.
+# Reactions: the guide, the example, the editor schema, the example animations, and our shared
+# reaction list with its clips are in git. Anything else you add to reactions/ stays out of it.
+# See reactions/README.md.
 reactions/*
 !reactions/README.md
 !reactions/reactions.example.json
 !reactions/reactions.schema.json
 !reactions/examples/
+!reactions/reactions.json
+!reactions/sad.webp
+!reactions/fire-flame.webp
+!reactions/anime-blush-death.gif
+!reactions/dog-dance.webp
+!reactions/khaby.webp
+!reactions/clap.webp
