@@ -7,9 +7,9 @@
       "placement": "near-hand", "size": 0.3,
       "then": { "gesture": "fist", "clip": "anime-blush-death.gif", "placement": "full", "seconds": 2 }
     },
-    { "name": "Idea", "gesture": "point_up", "clip": "examples/lightbulb.webp", "placement": "fingertip" },
+    { "name": "Idea", "gesture": "point_up", "clip": "examples/lightbulb.webp", "seconds": "hold", "placement": "fingertip" },
     {
-      "name": "Rock on", "gesture": "rock", "clip": "examples/stage-lights.webp", "seconds": 3, "placement": "full", "layer": "behind",
+      "name": "Rock on", "gesture": "rock", "clip": "examples/stage-lights.webp", "seconds": "hold", "placement": "full", "layer": "behind",
       "also": [
         { "clip": "dog-dance.webp", "placement": "bottom-left", "size": 0.15 },
         { "clip": "dog-dance.webp", "placement": "bottom-right", "size": 0.15 }
