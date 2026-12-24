@@ -422,7 +422,8 @@ export class ComboWatch<T extends ReactionStep & { withinMs: number }> {
  *
  * It follows the middle fingertip rather than the palm, so a wave from the wrist (palm nearly still,
  * fingers swinging) counts as well as one from the elbow. A waving hand blurs, so "open" is lenient:
- * at least two fingers clearly up and no more than one folded.
+ * no more than one finger folded, with the middle or ring finger clearly up. Those two are the ones
+ * folded in a rock sign, so shaking a 🤘 whose folded fingers blur to "unclear" is not a wave.
  */
 export class WaveTracker {
   private path: { t: number; x: number }[] = [];
@@ -432,7 +433,7 @@ export class WaveTracker {
   feed(shape: HandShape | null, t: number): boolean {
     if (t < this.quietUntil) return false;
     const four = shape ? (['index', 'middle', 'ring', 'pinky'] as Finger[]).map((f) => shape.fingers[f]) : [];
-    const open = four.filter((s) => s === 'up').length >= 2 && four.filter((s) => s === 'down').length <= 1;
+    const open = (four[1] === 'up' || four[2] === 'up') && four.filter((s) => s === 'down').length <= 1;
     if (!open) {
       const last = this.path[this.path.length - 1];
       if (last && t - last.t > WAVE_LOST_MS) this.path = [];
