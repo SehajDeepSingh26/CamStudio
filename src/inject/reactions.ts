@@ -235,16 +235,22 @@ export class Reactions {
       return;
     }
     this.trigger.reserve(this.combo.gesture);
-    if (this.playing) return;
-    // A moving gesture (wave, clap) needs no hold: it fires when the movement is complete.
+    // A moving gesture (wave, clap) needs no hold: it fires when the movement is complete. It is
+    // deliberate, so it skips the quiet time after a reaction, and it takes over from a "hold"
+    // reaction: raising your hand to wave shows an open palm first, which may start the fireball.
+    // A wave only takes over one made with an open hand, never one with folded fingers like rock on
+    // (shaking a 🤘 to the music must keep the rock on).
     const moved = waved ? 'wave' : clapped ? 'clap' : null;
     const moveDef = moved ? ready.find((d) => d.rule.motion === moved) : undefined;
-    if (moveDef && this.trigger.canStart(t)) {
-      console.info(`[CamStudio] Reaction "${moveDef.name}" triggered (${moved})`);
+    const p2 = this.playing;
+    const held = p2?.def.seconds === 'hold' && (moved === 'clap' || openHanded(p2.def)) ? p2.def : null;
+    if (moveDef && (!this.playing || held)) {
+      console.info(`[CamStudio] Reaction "${moveDef.name}" triggered (${moved}${held ? `, in place of "${held.name}"` : ''})`);
       this.trigger.reset();
       this.start(moveDef, now, t);
       return;
     }
+    if (this.playing) return;
     let candidates = twoHandsOnly ? ready.filter(twoHanded) : ready;
     if (t - this.twoHandsAt < ALONE_MS) candidates = candidates.filter((d) => !d.rule.oneHand);
     const def = this.trigger.feed(seen, t, candidates, steady);
@@ -481,6 +487,11 @@ export class Reactions {
       this.clips.delete(id);
     }
   }
+}
+
+/** A reaction made with an open hand: its rule folds neither the middle nor the ring finger (e.g. open palm). */
+function openHanded(step: ReactionStep): boolean {
+  return step.rule.fingers.middle !== 'down' && step.rule.fingers.ring !== 'down';
 }
 
 /** A reaction made with both hands: palms pressed together, or a clap. */

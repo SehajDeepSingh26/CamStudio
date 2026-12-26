@@ -12,6 +12,7 @@
  *   WaveTracker     spots a wave: an open hand swinging left, right, left.
  *   ClapTracker     spots a clap: both hands meeting and parting twice.
  *   palmsTogether() both hands up with the palms pressed together (🙏).
+ *   pressedAsOne()  the same, when the tracker sees your pressed hands as one hand side-on.
  *
  * All distances are measured relative to the size of the hand, so it works near or far from the
  * camera, and in 3D (MediaPipe also estimates depth), so a finger pointing at the camera still
@@ -45,6 +46,10 @@ const COOLDOWN_MS = 1000;     // quiet time after a reaction finishes
 // Two hands (only tracked while a "pray" or "clap" reaction is on). Distances in hand sizes.
 const PRAY_GAP = 1.0;         // palms pressed together: their centres are closer than this...
 const PRAY_TIPS = 0.9;        // ...and so are the middle fingertips
+const FACING = 0.35;          // the knuckle row this wide on screen (in hand sizes; about 0.7 facing the camera,
+                              // near 0 side-on) = the palm (or back) is turned to the camera...
+const SIDE_ON = 0.3;          // ...narrower than this = the hand is seen side-on, like palms pressed together
+const UPRIGHT = 0.5;          // wrist to knuckles rising at least this much (in hand sizes) = the hand points up
 const TWO_HAND_GRACE_MS = 350; // a two-hand gesture may drop out this long: touching hands often blur for a moment
 const CLAP_MEET = 1.0;        // palms closer than this = the hands meet (an off-centre clap, palm to the middle
                               // of the other hand, counts too)
@@ -71,6 +76,9 @@ export interface HandShape {
   span: { x: number; y: number };           // the hand's size as a fraction of the picture's width / height
   tips: Record<Finger, Point>;              // fingertips, 0..1 in the camera picture
   wrist: Point;
+  facing: number;                           // how wide the knuckle row looks, in hand sizes: ~0.7 = palm or back
+                                            // to the camera, near 0 = side-on
+  rise: number;                             // how far the knuckles are above the wrist, in hand sizes (1 = straight up)
   other: HandShape | null;                  // your other hand, when both are tracked (set by the caller)
 }
 
@@ -100,7 +108,7 @@ export function measureHand(lm: Point[], w: number, h: number): HandShape {
     const reach = d(0, TIP[f]) / Math.max(1e-3, d(0, MIDDLE_JOINT[f]));
     const palmGap = toPalm(TIP[f]);
     const tipIn = d(0, TIP[f]) / Math.max(1e-3, d(0, KNUCKLE[f]));
-    why[f] = `joints ${reach.toFixed(2)}, palm ${palmGap.toFixed(2)}, knuckle ${tipIn.toFixed(2)}`;
+    why[f] = `joints ${reach.toFixed(2)} palm ${palmGap.toFixed(2)} knuckle ${tipIn.toFixed(2)}`;
     if (reach > FINGER_UP) return 'up';
     return reach < FINGER_DOWN || palmGap < CURLED || tipIn < TIP_IN ? 'down' : 'unclear';
   };
@@ -148,6 +156,8 @@ export function measureHand(lm: Point[], w: number, h: number): HandShape {
     span: { x: size / w, y: size / h },
     tips: Object.fromEntries((Object.keys(TIP) as Finger[]).map((f) => [f, { x: lm[TIP[f]].x, y: lm[TIP[f]].y }])) as Record<Finger, Point>,
     wrist: { x: lm[0].x, y: lm[0].y },
+    facing: Math.hypot((lm[5].x - lm[17].x) * w, (lm[5].y - lm[17].y) * h) / size,
+    rise: ((lm[0].y - lm[9].y) * h) / size,
     other: null,
   };
 }
@@ -171,10 +181,23 @@ export function palmGap(shape: HandShape): number {
 export function palmsTogether(shape: HandShape): boolean {
   const o = shape.other;
   if (!o) return false;
-  const open = (s: HandShape) => (['index', 'middle', 'ring', 'pinky'] as Finger[]).filter((f) => s.fingers[f] !== 'down').length >= 3;
   const upright = (s: HandShape) => s.tips.middle.y < s.wrist.y;
-  return open(shape) && open(o) && upright(shape) && upright(o)
+  return notFist(shape) && notFist(o) && upright(shape) && upright(o)
     && palmGap(shape) < PRAY_GAP && apart(shape, o, shape.tips.middle, o.tips.middle) < PRAY_TIPS;
+}
+
+/**
+ * Palms pressed together that the tracker sees as a single hand: hands brought into view already
+ * pressed together often are (it finds one hand where the two overlap). That hand is seen side-on,
+ * points up and isn't a fist. A lone hand held up side-on looks the same, so it counts too.
+ */
+export function pressedAsOne(shape: HandShape): boolean {
+  return !shape.other && shape.facing < SIDE_ON && shape.rise > UPRIGHT && notFist(shape);
+}
+
+/** At least three of the four fingers aren't folded (pressed fingers seen edge-on are often "unclear"). */
+function notFist(s: HandShape): boolean {
+  return (['index', 'middle', 'ring', 'pinky'] as Finger[]).filter((f) => s.fingers[f] !== 'down').length >= 3;
 }
 
 /**
@@ -195,18 +218,23 @@ export function describeShape(shape: HandShape): string {
   const t = shape.touch('thumb', 'index');
   const touching = t.gap < TOUCH && t.out > TOUCH_OUT ? 'thumb + index touching'
     : t.gap < TOUCH ? 'thumb + index touch inside the hand (not counted)' : 'thumb + index apart';
-  // For fingers it can't call, add the numbers, so a misread finger can be tuned.
-  const one = (k: Finger) => (f[k] === 'unclear' ? `${k} unclear [${shape.why[k]}]` : `${k} ${f[k]}`);
-  const hands = shape.other ? `; 2 hands, palms ${palmsTogether(shape) ? 'together' : 'apart'} [gap ${palmGap(shape).toFixed(2)}]` : '';
+  // With the numbers behind each finger, so a misread finger can be tuned from a pasted log line.
+  const one = (k: Finger) => `${k} ${f[k]} [${shape.why[k]}]`;
+  const turned = shape.facing >= FACING ? 'palm or back to camera' : shape.facing < SIDE_ON ? 'hand side-on' : 'hand half turned';
+  const hands = shape.other ? `; 2 hands, palms ${palmsTogether(shape) ? 'together' : 'apart'} [gap ${palmGap(shape).toFixed(2)}]`
+    : pressedAsOne(shape) ? '; looks like pressed palms' : '';
   return `${(['thumb', 'index', 'middle', 'ring', 'pinky'] as Finger[]).map(one).join(', ')} `
-    + `(thumb points ${shape.thumbPoints}; ${touching} [gap ${t.gap.toFixed(2)}, out ${t.out.toFixed(2)}]${hands})`;
+    + `(thumb points ${shape.thumbPoints}; ${touching} [gap ${t.gap.toFixed(2)}, out ${t.out.toFixed(2)}]; `
+    + `${turned} [${shape.facing.toFixed(2)}, up ${shape.rise.toFixed(2)}]${hands})`;
 }
 
 /** Does this hand shape satisfy the rule? */
 export function matches(rule: GestureRule, shape: HandShape): boolean {
   if (rule.motion) return false; // a moving gesture is never a still shape (see WaveTracker, ClapTracker)
-  if (rule.together && !palmsTogether(shape)) return false;
-  if (rule.oneHand && shape.other) return false; // e.g. OK: each hand of a 🙏 can look like one
+  if (rule.together && !palmsTogether(shape) && !pressedAsOne(shape)) return false;
+  // e.g. OK: each hand of a 🙏 can look like one, and so can the single side-on hand the tracker
+  // sometimes sees for both. A real OK is shown to the camera.
+  if (rule.oneHand && (shape.other || shape.facing < FACING)) return false;
   for (const [f, want] of Object.entries(rule.fingers) as [Finger, string][]) {
     if (want !== 'any' && shape.fingers[f] !== want) return false;
   }
@@ -394,7 +422,8 @@ export class ComboWatch<T extends ReactionStep & { withinMs: number }> {
  *
  * It follows the middle fingertip rather than the palm, so a wave from the wrist (palm nearly still,
  * fingers swinging) counts as well as one from the elbow. A waving hand blurs, so "open" is lenient:
- * at least two fingers clearly up and no more than one folded.
+ * no more than one finger folded, with the middle or ring finger clearly up. Those two are the ones
+ * folded in a rock sign, so shaking a 🤘 whose folded fingers blur to "unclear" is not a wave.
  */
 export class WaveTracker {
   private path: { t: number; x: number }[] = [];
@@ -404,7 +433,7 @@ export class WaveTracker {
   feed(shape: HandShape | null, t: number): boolean {
     if (t < this.quietUntil) return false;
     const four = shape ? (['index', 'middle', 'ring', 'pinky'] as Finger[]).map((f) => shape.fingers[f]) : [];
-    const open = four.filter((s) => s === 'up').length >= 2 && four.filter((s) => s === 'down').length <= 1;
+    const open = (four[1] === 'up' || four[2] === 'up') && four.filter((s) => s === 'down').length <= 1;
     if (!open) {
       const last = this.path[this.path.length - 1];
       if (last && t - last.t > WAVE_LOST_MS) this.path = [];

@@ -115,10 +115,10 @@ stretched).
 | `point_up` | Only the index finger up |
 | `rock` | Index and little finger up, middle and ring folded |
 | `call_me` | Thumb and little finger out, the other three folded |
-| `ok` | Thumb and index fingertips touching, the other three up. One hand only: while a two-hand reaction is on, it waits until no second hand has been seen for a second (each hand of a 🙏 can look like an OK) |
+| `ok` | Thumb and index fingertips touching, the other three up, shown to the camera (a hand seen side-on doesn't count). One hand only: while a two-hand reaction is on, it waits until no second hand has been seen for a second (each hand of a 🙏 can look like an OK) |
 | `love_you` | "I love you" 🤟: thumb, index and little finger out, middle and ring folded |
-| `wave` | 👋 An open hand waving side to side (left, right, left), from the elbow or just the wrist. A moving gesture: it can't be held (`"seconds": "hold"`) or be a combo's second step |
-| `pray` | 🙏 Both hands up, palms pressed together. Hold it like any gesture |
+| `wave` | 👋 An open hand waving side to side (left, right, left), from the elbow or just the wrist. A moving gesture: it can't be held (`"seconds": "hold"`) or be a combo's second step. It takes over from a held open-hand reaction, so raising your open hand to wave may start the fireball for a moment, then "Hi" replaces it. A held reaction with folded fingers (rock on) stays: shaking a 🤘 is not a wave |
+| `pray` | 🙏 Both hands up, palms pressed together. Hold it like any gesture. Hands brought into view already pressed together often look like one hand seen side-on to the tracker, so a single upright hand side-on counts too |
 | `clap` | 👏 Clap twice: your palms meet and part, two times within about 1.5 seconds. Off-centre claps (palm to the middle of the other hand) count too. A moving gesture, like `wave` |
 
 `pray` and `clap` use **both hands**. While a reaction with one of them is switched on, the hand
